@@ -61,6 +61,62 @@
   --sidebar-border: #2e2323;
 }
 
+/* Tema pengunjung: primary marun khusus halaman publik (storefront & cek
+   pesanan). Selector body:has(...) dipakai agar dialog portal (keranjang/
+   checkout) yang dirender Radix langsung di <body> ikut memakai token ini;
+   di luar halaman publik tidak ada .theme-public sehingga token global
+   (dashboard/auth) tetap berlaku. Mode gelap menimpa --background sekaligus
+   memakai gradient gelapnya sendiri. */
+.theme-public,
+body:has(.theme-public),
+.theme-public > div {
+  --primary: #991a1e;
+  --primary-foreground: #ffffff;
+  --background: #991a1e;
+  --foreground: #ffffff;
+  --card: #7e1419;
+  --card-foreground: #ffffff;
+  --popover: #7e1419;
+  --popover-foreground: #ffffff;
+  --secondary: #7e1419;
+  --secondary-foreground: #ffffff;
+  --muted: #a81f24;
+  --muted-foreground: #f6dede;
+  --accent: #a81f24;
+  --accent-foreground: #ffffff;
+  --border: rgb(255 255 255 / 0.22);
+  --input: rgb(255 255 255 / 0.25);
+  --ring: #ffffff;
+  /* Latar publik: satu gradient menerus. Warna utama (marun) di bagian atas
+     (hero) lalu menggelap ke bawah hingga nyaris hitam, berlaku untuk semua
+     section storefront; footer punya latar sendiri. */
+  background-image: linear-gradient(
+    to bottom,
+    #991a1e 0%,
+    #87171b 32%,
+    #5f1114 62%,
+    #30090c 85%,
+    #140304 100%
+  );
+}
+
+.dark .theme-public,
+.dark body:has(.theme-public),
+.dark .theme-public > div {
+  /* Ikut memakai gradient marun yang sama; hanya warna solid dasar yang
+     digelapkan agar input/kartu tetap kontras di mode gelap. */
+  --background: #1a1112;
+}
+
+/* Halaman publik tanpa scrollbar: halaman tetap bisa di-scroll, hanya
+   bilah penunjuknya yang tidak ditampilkan (khusus tema pengunjung). */
+html:has(.theme-public) {
+  scrollbar-width: none;
+}
+html:has(.theme-public)::-webkit-scrollbar {
+  display: none;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -93,6 +149,18 @@
   --radius-xl: calc(var(--radius) + 4px);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* Gerakan mengambang halus untuk foto hero storefront: bergeser sedikit
+     ke atas/lateral lalu kembali, tanpa zoom dan tanpa hentakan. */
+  --animate-hero-float: hero-float 9s ease-in-out infinite;
+  @keyframes hero-float {
+    0%,
+    100% {
+      translate: 0 0;
+    }
+    50% {
+      translate: 1.25% -1.5%;
+    }
+  }
 }
 
 body {

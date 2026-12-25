@@ -1,30 +1,26 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ShoppingBag,
   ShoppingCart,
   Search,
-  Sparkles,
-  Truck,
   Store,
   ShieldCheck,
-  CheckCircle2,
   ArrowRight,
   ArrowDown,
   Phone,
   MapPin,
-  BadgeCheck,
   ChevronRight,
+  Compass,
   Plus,
   Minus,
   Trash2,
   MessageCircle,
   PackageSearch,
   Check,
-  Clock,
   RotateCcw,
 } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
@@ -64,7 +60,26 @@ interface StorefrontProps {
 
 const MAX_QTY = 99;
 
-function formatWhatsAppLink(phone: string, storeName: string): string | null {
+// Foto produk hero: satu tampil dalam slider, sisanya memudar masuk/keluar.
+const HERO_SLIDES = [
+  { src: "/dna.svg", alt: "Foto produk dnaé gabin bar cokelat" },
+  { src: "/dna-1.svg", alt: "Foto produk dnaé gabin bar varian 1" },
+  { src: "/dna-2.svg", alt: "Foto produk dnaé gabin bar varian 2" },
+  { src: "/dna-3.svg", alt: "Foto produk dnaé gabin bar varian 3" },
+  { src: "/dna-4.svg", alt: "Foto produk dnaé gabin bar varian 4" },
+] as const;
+
+// Durasi memudar satu tahap (keluar atau masuk); samakan dengan
+// duration-[2000ms] pada transition-opacity elemen foto di hero.
+const HERO_FADE_MS = 2000;
+// Setelah foto muncul penuh, foto mengambang pelan (animasi hero-float di
+// globals.css) tanpa zoom dan tanpa menggeser posisi tata letak.
+
+function formatWhatsAppLink(
+  phone: string,
+  storeName: string,
+  message?: string
+): string | null {
   if (!phone) return null;
   const digits = phone.replace(/\D/g, "");
   if (!digits) return null;
@@ -74,7 +89,8 @@ function formatWhatsAppLink(phone: string, storeName: string): string | null {
       ? digits
       : `62${digits}`;
   const text = encodeURIComponent(
-    `Halo ${storeName}, saya ingin bertanya seputar produk di katalog online.`
+    message ??
+      `Halo ${storeName}, saya ingin bertanya seputar produk di katalog online.`
   );
   return `https://wa.me/${normalized}?text=${text}`;
 }
@@ -99,6 +115,75 @@ export function Storefront({ products, settings }: StorefrontProps) {
   const [selectedVariant, setSelectedVariant] =
     useState<StorefrontVariant | null>(null);
   const [modalQty, setModalQty] = useState(1);
+
+  // Slider hero: autoplay 7 detik, berhenti sementara saat disentuh/difokus.
+  // Pergantian tanpa bergerak: foto lama memudar keluar penuh di posisinya,
+  // lalu foto baru memudar masuk. Setelah opacity penuh, foto mengambang
+  // pelan (geser halus bolak-balik) sebagai sentuhan hidup.
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [pendingSlide, setPendingSlide] = useState<number | null>(null);
+  const [fadingOut, setFadingOut] = useState(false);
+  // Foto mana saja yang sudah muncul penuh dan boleh mulai mengambang.
+  // Ditandai per foto agar foto yang sedang memudar keluar tetap melanjutkan
+  // gerakannya tanpa "melompat" balik ke posisi awal.
+  const [settledSlides, setSettledSlides] = useState<boolean[]>(() =>
+    HERO_SLIDES.map(() => false)
+  );
+  const [slidePaused, setSlidePaused] = useState(false);
+  const pointerStartX = useRef<number | null>(null);
+
+  const goToSlide = useCallback(
+    (index: number) => {
+      const target = (index + HERO_SLIDES.length) % HERO_SLIDES.length;
+      if (target === (pendingSlide ?? activeSlide)) return;
+      // Foto tujuan mulai dari posisi tenang lagi saat memudar masuk.
+      setSettledSlides((prev) =>
+        prev[target] ? prev.map((v, i) => (i === target ? false : v)) : prev
+      );
+      setPendingSlide(target);
+      setFadingOut(true);
+    },
+    [activeSlide, pendingSlide]
+  );
+
+  // Setelah foto lama memudar sepenuhnya, tampilkan foto berikutnya.
+  useEffect(() => {
+    if (pendingSlide === null || !fadingOut) return;
+    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? 0
+      : HERO_FADE_MS;
+    const id = setTimeout(() => {
+      setActiveSlide(pendingSlide);
+      setPendingSlide(null);
+      setFadingOut(false);
+    }, delay);
+    return () => clearTimeout(id);
+  }, [pendingSlide, fadingOut]);
+
+  // Begitu foto baru selesai memudar masuk (opacity penuh), mulai gerakan
+  // mengambang. Ditunda selama fase memudar agar fade tetap murni tanpa geser.
+  useEffect(() => {
+    if (fadingOut || pendingSlide !== null) return;
+    const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? 0
+      : HERO_FADE_MS;
+    const id = setTimeout(() => {
+      setSettledSlides((prev) => {
+        if (prev[activeSlide]) return prev;
+        const next = prev.slice();
+        next[activeSlide] = true;
+        return next;
+      });
+    }, delay);
+    return () => clearTimeout(id);
+  }, [fadingOut, pendingSlide, activeSlide]);
+
+  useEffect(() => {
+    if (slidePaused) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = setInterval(() => goToSlide(activeSlide + 1), 7000);
+    return () => clearInterval(id);
+  }, [slidePaused, activeSlide, goToSlide]);
 
   const categories = useMemo(() => {
     const names = products
@@ -248,41 +333,36 @@ export function Storefront({ products, settings }: StorefrontProps) {
     settings.storeName || "Toko"
   );
 
+  const waOrderLink = formatWhatsAppLink(
+    "0895 4029 25954",
+    settings.storeName || "Toko",
+    `Halo ${settings.storeName || "Toko"}, saya ingin melakukan pemesanan produk dari katalog online.`
+  );
+
   return (
-    <div className="flex min-h-screen flex-col bg-background text-foreground">
+    <div className="flex min-h-screen flex-col text-foreground">
       {/* 1. Header / Navbar Utama Pelanggan */}
-      <header className="sticky top-0 z-40 w-full border-b bg-background/85 backdrop-blur-md transition-all">
+      <header className="sticky top-0 z-40 w-full bg-primary/70 backdrop-blur-lg transition-all">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           {/* Logo & Identitas Toko */}
           <Link
             href="/"
             className="flex items-center gap-3 transition-opacity hover:opacity-90"
           >
-            {settings.storeLogoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={settings.storeLogoUrl}
-                alt={settings.storeName}
-                className="size-10 rounded-xl border border-primary/20 object-cover shadow-sm"
-              />
-            ) : (
-              <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-                <Store className="size-5" />
-              </div>
-            )}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-dnae.png"
+              alt="dnaé gabin bar"
+              className="size-10 rounded-xl border border-primary/20 object-cover shadow-sm"
+            />
             <div className="flex flex-col">
               <div className="flex items-center gap-1.5">
                 <span className="font-bold tracking-tight text-foreground sm:text-lg">
-                  {settings.storeName || "DNAE Store"}
+                  dnaé gabin bar
                 </span>
-                <BadgeCheck
-                  className="size-4 text-emerald-500"
-                  aria-label="Toko Resmi"
-                />
               </div>
-              <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="inline-block size-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Buka Pesanan Online
+              <span className="text-xs text-muted-foreground">
+                by DNA Company
               </span>
             </div>
           </Link>
@@ -290,22 +370,16 @@ export function Storefront({ products, settings }: StorefrontProps) {
           {/* Navigasi Desktop */}
           <nav className="hidden items-center gap-6 md:flex">
             <a
-              href="#katalog"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Katalog Produk
-            </a>
-            <a
-              href="#keunggulan"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Keunggulan
-            </a>
-            <a
               href="#cara-belanja"
               className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               Cara Belanja
+            </a>
+            <a
+              href="#katalog"
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Katalog Produk
             </a>
             <a
               href="#kontak"
@@ -315,13 +389,13 @@ export function Storefront({ products, settings }: StorefrontProps) {
             </a>
           </nav>
 
-          {/* Action Kanan: Cek Pesanan & Tombol Keranjang */}
+          {/* Action Kanan: Cek Pesanan & Pesan melalui WhatsApp */}
           <div className="flex items-center gap-2 sm:gap-3">
             <Button
               asChild
               variant="outline"
               size="sm"
-              className="hidden sm:inline-flex items-center gap-1.5 rounded-full border-border/80 px-3.5 hover:bg-muted"
+              className="hidden bg-transparent shadow-none sm:inline-flex items-center gap-1.5 rounded-full border-border/80 px-3.5 hover:bg-transparent"
             >
               <Link href="/cek-pesanan">
                 <PackageSearch className="size-4 text-muted-foreground" />
@@ -329,193 +403,261 @@ export function Storefront({ products, settings }: StorefrontProps) {
               </Link>
             </Button>
 
-            {waLink ? (
+            {waOrderLink ? (
               <a
-                href={waLink}
+                href={waOrderLink}
                 target="_blank"
                 rel="noreferrer"
-                className="hidden lg:inline-flex items-center justify-center size-9 rounded-full border border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20 transition-colors"
-                title="Hubungi Toko via WhatsApp"
+                className="hidden h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-border/80 bg-transparent px-3.5 text-sm font-medium text-white transition-colors hover:bg-transparent xl:inline-flex"
+                title="Pesan melalui WhatsApp"
               >
-                <MessageCircle className="size-4" />
+                <MessageCircle className="size-4 shrink-0" />
+                <span>Pesan melalui WhatsApp</span>
               </a>
             ) : null}
-
-            {/* Tombol Keranjang */}
-            <Button
-              onClick={() => setCartOpen(true)}
-              variant="default"
-              size="sm"
-              className="relative inline-flex items-center gap-2 rounded-full px-4 font-semibold shadow-md transition-all hover:scale-[1.02]"
-              aria-label={`Buka Keranjang (${cartCount} item)`}
-            >
-              <ShoppingCart className="size-4" />
-              <span>Keranjang</span>
-              {cartCount > 0 ? (
-                <span className="flex size-5 items-center justify-center rounded-full bg-white text-xs font-bold text-black shadow">
-                  {cartCount}
-                </span>
-              ) : null}
-            </Button>
           </div>
         </div>
       </header>
 
-      {/* 2. Hero Section: Landing Page Visual Menarik */}
-      <section className="relative overflow-hidden border-b bg-gradient-to-b from-primary/10 via-card/30 to-background py-14 sm:py-20 lg:py-24">
+      {/* 2. Hero Section: teks rata kiri, foto produk di kanan layar */}
+      <section className="relative overflow-hidden py-14 sm:py-20 lg:flex lg:items-center lg:py-16">
         {/* Ornamen Latar Belakang Halus */}
-        <div className="pointer-events-none absolute -top-24 left-1/2 -z-10 h-96 w-[700px] -translate-x-1/2 rounded-full bg-primary/15 blur-3xl" />
+        <div className="pointer-events-none absolute -top-24 left-0 -z-10 h-96 w-[700px] -translate-x-1/3 rounded-full bg-primary/15 blur-3xl" />
         <div className="pointer-events-none absolute right-0 top-1/2 -z-10 h-72 w-72 rounded-full bg-amber-500/10 blur-2xl" />
 
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto flex max-w-3xl flex-col items-center text-center">
-            {/* Badge Highlight */}
-            <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-4 py-1.5 text-xs font-medium text-primary sm:text-sm">
-              <Sparkles className="size-4 text-primary" />
-              <span>Belanja Cepat & Praktis Tanpa Perlu Daftar Akun</span>
-            </div>
+        <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-12">
+            {/* Kolom kiri: headline, subtitle, CTA rata kiri */}
+            <div className="flex flex-col items-start text-left">
+              {/* Headline Utama */}
+              <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
+                Pilihan Produk Terbaik, <span>Langsung ke Tangan Anda.</span>
+              </h1>
 
-            {/* Headline Utama */}
-            <h1 className="text-3xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
-              Pilihan Produk Terbaik,{" "}
-              <span className="bg-gradient-to-r from-primary via-rose-500 to-amber-500 bg-clip-text text-transparent">
-                Langsung ke Tangan Anda.
-              </span>
-            </h1>
+              {/* Subtitle */}
+              <p className="mt-5 text-base leading-relaxed text-white sm:text-lg">
+                Pesan langsung dari katalog resmi{" "}
+                <strong className="text-white">
+                  {settings.storeName || "kami"}
+                </strong>
+                . Pilih ambil di toko (Pickup) atau diantar kurir ke alamat
+                Anda. Bayar aman di tempat (COD) atau QRIS instan!
+              </p>
 
-            {/* Subtitle */}
-            <p className="mt-5 text-base leading-relaxed text-muted-foreground sm:text-lg">
-              Pesan langsung dari katalog resmi{" "}
-              <strong className="text-foreground">
-                {settings.storeName || "kami"}
-              </strong>
-              . Pilih ambil di toko (Pickup) atau diantar kurir ke alamat Anda.
-              Bayar aman di tempat (COD) atau QRIS instan!
-            </p>
-
-            {/* CTA Buttons */}
-            <div className="mt-8 flex w-full flex-col justify-center gap-3 sm:w-auto sm:flex-row">
-              <Button
-                asChild
-                size="lg"
-                className="rounded-full px-8 font-semibold shadow-lg transition-transform hover:scale-105"
-              >
-                <a href="#katalog" className="inline-flex items-center gap-2">
-                  <ShoppingBag className="size-4" />
-                  Mulai Belanja Sekarang
-                  <ArrowDown className="size-4" />
-                </a>
-              </Button>
-              <Button
-                asChild
-                variant="outline"
-                size="lg"
-                className="rounded-full px-6 transition-colors hover:bg-muted"
-              >
-                <Link
-                  href="/cek-pesanan"
-                  className="inline-flex items-center gap-2"
+              {/* CTA Buttons */}
+              <div className="mt-8 flex w-full flex-col justify-start gap-3 sm:w-auto sm:flex-row">
+                <Button
+                  asChild
+                  size="lg"
+                  className="rounded-full border border-border/80 bg-transparent px-8 font-semibold text-white shadow-none transition-transform hover:bg-transparent hover:scale-105"
                 >
-                  <PackageSearch className="size-4" />
-                  Lacak Status Pesanan
-                </Link>
-              </Button>
+                  <a href="#katalog" className="inline-flex items-center gap-2">
+                    <ShoppingBag className="size-4" />
+                    Mulai Belanja Sekarang
+                    <ArrowDown className="size-4" />
+                  </a>
+                </Button>
+                {waOrderLink ? (
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="lg"
+                    className="rounded-full border-border/80 bg-transparent px-6 shadow-none transition-colors hover:bg-transparent"
+                  >
+                    <a
+                      href={waOrderLink}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1.5"
+                    >
+                      <MessageCircle className="size-4 text-white" />
+                      <span>Pesan melalui WhatsApp</span>
+                    </a>
+                  </Button>
+                ) : null}
+              </div>
             </div>
 
-            {/* Trust Chips / Nilai Tambah */}
-            <div className="mt-12 grid w-full grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-              <div className="flex flex-col items-center rounded-2xl border bg-card/60 p-4 text-center backdrop-blur-sm shadow-xs">
-                <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-                  <Sparkles className="size-5" />
-                </div>
-                <span className="text-sm font-semibold">Tanpa Login</span>
-                <span className="mt-0.5 text-xs text-muted-foreground">
-                  Langsung checkout instan
-                </span>
-              </div>
-
-              <div className="flex flex-col items-center rounded-2xl border bg-card/60 p-4 text-center backdrop-blur-sm shadow-xs">
-                <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-500">
-                  <Truck className="size-5" />
-                </div>
-                <span className="text-sm font-semibold">Pickup / Antar</span>
-                <span className="mt-0.5 text-xs text-muted-foreground">
-                  Opsi ambil atau kurir
-                </span>
-              </div>
-
-              <div className="flex flex-col items-center rounded-2xl border bg-card/60 p-4 text-center backdrop-blur-sm shadow-xs">
-                <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-sky-500/10 text-sky-500">
-                  <ShieldCheck className="size-5" />
-                </div>
-                <span className="text-sm font-semibold">COD & QRIS</span>
-                <span className="mt-0.5 text-xs text-muted-foreground">
-                  Metode bayar aman
-                </span>
-              </div>
-
-              <div className="flex flex-col items-center rounded-2xl border bg-card/60 p-4 text-center backdrop-blur-sm shadow-xs">
-                <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-500">
-                  <CheckCircle2 className="size-5" />
-                </div>
-                <span className="text-sm font-semibold">Stok Real-Time</span>
-                <span className="mt-0.5 text-xs text-muted-foreground">
-                  Sesuai persediaan toko
-                </span>
+            {/* Kolom kanan: slider foto produk (satu tampil, memudar masuk/keluar) */}
+            <div
+              className="flex cursor-grab items-center justify-center touch-pan-y select-none active:cursor-grabbing lg:justify-end"
+              onMouseEnter={() => setSlidePaused(true)}
+              onMouseLeave={() => setSlidePaused(false)}
+              onFocus={() => setSlidePaused(true)}
+              onBlur={() => setSlidePaused(false)}
+              onPointerDown={(e) => {
+                pointerStartX.current = e.clientX;
+                e.currentTarget.setPointerCapture(e.pointerId);
+              }}
+              onPointerUp={(e) => {
+                if (pointerStartX.current === null) return;
+                const delta = e.clientX - pointerStartX.current;
+                pointerStartX.current = null;
+                if (Math.abs(delta) < 40) return;
+                goToSlide(activeSlide + (delta < 0 ? 1 : -1));
+              }}
+              onPointerCancel={() => {
+                pointerStartX.current = null;
+              }}
+            >
+              <div className="relative aspect-square w-full max-w-sm sm:max-w-md lg:max-w-lg">
+                {HERO_SLIDES.map((slide, index) => {
+                  const isActive = index === activeSlide;
+                  // Saat memudar keluar, foto aktif pun ikut transparan tanpa
+                  // digeser — hanya opacity yang berubah.
+                  const isVisible = isActive && !fadingOut;
+                  // Gerakan mengambang baru aktif setelah fade masuk selesai.
+                  const isFloating = isActive && settledSlides[index];
+                  return (
+                    // Lapisan luar murni untuk fade (opacity), lapisan dalam
+                    // untuk gerakan mengambang, supaya keduanya tidak saling
+                    // mengganggu.
+                    <div
+                      key={slide.src}
+                      aria-hidden={!isVisible}
+                      className={`pointer-events-none absolute inset-0 transition-opacity duration-[2000ms] ease-in-out motion-reduce:transition-none ${
+                        isVisible ? "z-10 opacity-100" : "z-0 opacity-0"
+                      }`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={slide.src}
+                        alt={slide.alt}
+                        loading={index === 0 ? "eager" : "lazy"}
+                        draggable={false}
+                        className={`h-full w-full object-contain drop-shadow-2xl ${
+                          isFloating
+                            ? "animate-hero-float motion-reduce:animate-none"
+                            : ""
+                        }`}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. Section Keunggulan Toko */}
-      <section id="keunggulan" className="py-12 sm:py-16 border-b bg-card/20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="flex gap-4 p-5 rounded-2xl border bg-card/70 backdrop-blur-sm shadow-xs hover:border-primary/40 transition-colors">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Store className="size-6" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-foreground text-base">
-                  Produk Terpilih & Terjamin
-                </h3>
-                <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                  Semua barang berasal langsung dari gerai fisik kami dengan
-                  kualitas yang senantiasa terjaga dan siap saji/ambil.
-                </p>
-              </div>
-            </div>
+      {/* 3. Section "3 Langkah Mudah Belanja" — peta harta karun */}
+      <section
+        id="cara-belanja"
+        className="relative overflow-hidden py-14 sm:py-20"
+      >
+        <Compass
+          aria-hidden
+          className="pointer-events-none absolute -right-6 top-6 hidden size-32 rotate-12 text-amber-200/20 sm:block dark:text-amber-500/15"
+        />
+        <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-2xl text-center mb-12">
+            <span className="text-xs font-semibold uppercase tracking-wider text-white">
+              Mudah & Tanpa Ribet
+            </span>
+            <h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
+              Cara Belanja di {settings.storeName || "Toko Kami"}
+            </h2>
+            <p className="mt-2 text-sm text-white">
+              Lima langkah mudah untuk memesan produk favorit Anda secara online
+              tanpa registrasi.
+            </p>
+          </div>
 
-            <div className="flex gap-4 p-5 rounded-2xl border bg-card/70 backdrop-blur-sm shadow-xs hover:border-primary/40 transition-colors">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-500">
-                <Clock className="size-6" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-foreground text-base">
-                  Diproses Langsung Tanpa Antre
-                </h3>
-                <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                  Begitu pesanan Anda masuk, staf toko kami segera menyiapkan
-                  barang sehingga Anda tidak perlu menunggu lama.
-                </p>
-              </div>
-            </div>
+          <div className="relative mt-4 pt-8">
+            {/* Rute harta karun: jalur titik-titik berkelok antar langkah */}
+            <svg
+              aria-hidden
+              viewBox="0 0 1000 40"
+              preserveAspectRatio="none"
+              className="pointer-events-none absolute left-[10%] top-3 hidden h-10 w-[80%] text-amber-200/50 lg:block dark:text-amber-400/40"
+            >
+              <path
+                d="M0 20 C 200 0, 300 40, 500 20 C 700 0, 800 40, 1000 20"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="4"
+                strokeLinecap="round"
+                strokeDasharray="0.1 16"
+              />
+            </svg>
 
-            <div className="flex gap-4 p-5 rounded-2xl border bg-card/70 backdrop-blur-sm shadow-xs hover:border-primary/40 transition-colors">
-              <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500">
-                <MessageCircle className="size-6" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-foreground text-base">
-                  Bantuan Pelanggan Ramah
-                </h3>
-                <p className="mt-1 text-sm text-muted-foreground leading-relaxed">
-                  Ada kebutuhan khusus atau pertanyaan stok? Anda dapat
-                  menghubungi WhatsApp staf kami kapan saja dengan cepat.
+            <ol className="relative grid list-none grid-cols-1 gap-12 md:grid-cols-3 md:gap-8 lg:grid-cols-5">
+              <li className="relative flex -rotate-2 flex-col items-center rounded-2xl border-2 border-dashed border-amber-500/30 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md">
+                <div
+                  aria-hidden
+                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-amber-700 text-xl font-extrabold text-white shadow-md dark:border-card"
+                >
+                  1
+                </div>
+                <h3 className="font-semibold text-lg">Pilih Produk & Varian</h3>
+                <p className="mt-2 text-sm text-white leading-relaxed">
+                  Pilih barang yang Anda inginkan dari katalog, tentukan varian
+                  serta jumlahnya, lalu masukkan ke keranjang belanja.
                 </p>
-              </div>
-            </div>
+              </li>
+
+              <li className="relative flex rotate-1 flex-col items-center rounded-2xl border-2 border-dashed border-amber-500/30 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md md:translate-y-3">
+                <div
+                  aria-hidden
+                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-amber-700 text-xl font-extrabold text-white shadow-md dark:border-card"
+                >
+                  2
+                </div>
+                <h3 className="font-semibold text-lg">Isi Data Pemesanan</h3>
+                <p className="mt-2 text-sm text-white leading-relaxed">
+                  Masukkan nama dan nomor WhatsApp Anda agar toko dapat
+                  menghubungi Anda terkait pesanan tersebut.
+                </p>
+              </li>
+
+              <li className="relative flex -rotate-1 flex-col items-center rounded-2xl border-2 border-dashed border-amber-500/30 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md">
+                <div
+                  aria-hidden
+                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-amber-700 text-xl font-extrabold text-white shadow-md dark:border-card"
+                >
+                  3
+                </div>
+                <h3 className="font-semibold text-lg">
+                  Pilih Metode Pembayaran
+                </h3>
+                <p className="mt-2 text-sm text-white leading-relaxed">
+                  Pilih pembayaran melalui QRIS atau pembayaran tunai di tempat
+                  (COD) sesuai dengan kebutuhan Anda.
+                </p>
+              </li>
+
+              <li className="relative flex rotate-1 flex-col items-center rounded-2xl border-2 border-dashed border-amber-800/30 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md dark:border-amber-500/30">
+                <div
+                  aria-hidden
+                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-amber-700 text-xl font-extrabold text-white shadow-md dark:border-card"
+                >
+                  4
+                </div>
+                <h3 className="font-semibold text-lg">
+                  Pilih Metode Penerimaan
+                </h3>
+                <p className="mt-2 text-sm text-white leading-relaxed">
+                  Pesanan dapat diantar ke alamat Anda atau diambil langsung di
+                  toko, sesuai dengan pilihan Anda.
+                </p>
+              </li>
+
+              <li className="relative flex -rotate-1 flex-col items-center rounded-2xl border-2 border-dashed border-red-500/40 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md">
+                <div
+                  aria-hidden
+                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-red-700 text-xl font-extrabold text-white shadow-md ring-4 ring-red-700/20 dark:border-card"
+                >
+                  5
+                </div>
+                <h3 className="font-semibold text-lg">
+                  Pesanan Diterima dan Dinikmati
+                </h3>
+                <p className="mt-2 text-sm text-white leading-relaxed">
+                  Setelah pesanan diterima dengan baik, Anda dapat langsung
+                  menikmatinya. Terima kasih telah berbelanja di toko kami.
+                </p>
+              </li>
+            </ol>
           </div>
         </div>
       </section>
@@ -848,61 +990,8 @@ export function Storefront({ products, settings }: StorefrontProps) {
         </div>
       </section>
 
-      {/* 5. Section "3 Langkah Mudah Belanja" */}
-      <section id="cara-belanja" className="py-14 sm:py-20 border-t bg-card/30">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center mb-12">
-            <span className="text-xs font-semibold uppercase tracking-wider text-primary">
-              Mudah & Tanpa Ribet
-            </span>
-            <h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-              Cara Belanja di {settings.storeName || "Toko Kami"}
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Tiga langkah mudah untuk memesan produk favorit Anda secara online
-              tanpa registrasi.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="relative flex flex-col items-center text-center p-6 rounded-2xl border bg-card/60 shadow-xs">
-              <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-extrabold text-xl shadow-md">
-                1
-              </div>
-              <h3 className="font-semibold text-lg">Pilih Produk & Varian</h3>
-              <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                Pilih barang yang Anda inginkan dari katalog, tentukan varian
-                serta jumlahnya, lalu masukkan ke keranjang belanja.
-              </p>
-            </div>
-
-            <div className="relative flex flex-col items-center text-center p-6 rounded-2xl border bg-card/60 shadow-xs">
-              <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-extrabold text-xl shadow-md">
-                2
-              </div>
-              <h3 className="font-semibold text-lg">Isi Data Pemesanan</h3>
-              <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                Masukkan nama dan nomor WhatsApp Anda. Pilih metode penerimaan:
-                ambil sendiri di gerai kami atau kurir antar ke alamat.
-              </p>
-            </div>
-
-            <div className="relative flex flex-col items-center text-center p-6 rounded-2xl border bg-card/60 shadow-xs">
-              <div className="mb-4 flex size-14 items-center justify-center rounded-2xl bg-primary text-primary-foreground font-extrabold text-xl shadow-md">
-                3
-              </div>
-              <h3 className="font-semibold text-lg">Selesai & Lacak Pesanan</h3>
-              <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
-                Pesanan langsung masuk ke antrean toko kami. Anda dapat mengecek
-                status pemrosesan secara real-time kapan saja.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 6. Section Info Toko & Kontak */}
-      <section id="kontak" className="py-14 sm:py-20 border-t bg-background">
+      {/* 5. Section Info Toko & Kontak */}
+      <section id="kontak" className="py-14 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl border bg-gradient-to-br from-card/80 to-card/40 p-8 sm:p-12 shadow-sm">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
@@ -1327,7 +1416,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
       />
 
       {/* 11. Footer Halaman Publik */}
-      <footer className="mt-auto border-t bg-card/40 py-10 text-sm">
+      <footer className="mt-auto bg-card/40 py-10 text-sm">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             {/* Kolom 1: Profil Toko */}
@@ -1367,18 +1456,13 @@ export function Storefront({ products, settings }: StorefrontProps) {
               </h4>
               <ul className="space-y-2 text-xs text-muted-foreground">
                 <li>
-                  <a href="#katalog" className="hover:text-foreground">
-                    Katalog Produk
-                  </a>
-                </li>
-                <li>
-                  <a href="#keunggulan" className="hover:text-foreground">
-                    Keunggulan Kami
-                  </a>
-                </li>
-                <li>
                   <a href="#cara-belanja" className="hover:text-foreground">
                     Cara Pemesanan
+                  </a>
+                </li>
+                <li>
+                  <a href="#katalog" className="hover:text-foreground">
+                    Katalog Produk
                   </a>
                 </li>
                 <li>
