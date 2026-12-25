@@ -2118,6 +2118,8 @@ export type Database = {
           sku: string | null;
           status: string | null;
           track_stock: boolean | null;
+          unit_name: string | null;
+          unit_short_name: string | null;
           variant_id: string | null;
           variant_name: string | null;
         };

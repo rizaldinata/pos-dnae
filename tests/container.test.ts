@@ -26,6 +26,7 @@ describe("Dependency Injection Container", () => {
     expect(container.mobile.refreshSession).toBeDefined();
     expect(container.mobile.logout).toBeDefined();
     expect(container.mobile.getDashboardSummary).toBeDefined();
+    expect(container.mobile.getStockWidget).toBeDefined();
     expect(container.notifications).toBeDefined();
     expect(container.notifications.registerDeviceToken).toBeDefined();
     expect(container.notifications.deactivateDeviceToken).toBeDefined();

@@ -128,8 +128,8 @@ export class ScanCriticalStockUseCase {
     const name = formatItemName(item);
     const payload = buildPayload(item);
     const message: PushMessage = {
-      title: "Stok kritis",
-      body: `${name} tersisa ${formatQuantity(item.qty)} (minimum ${formatQuantity(item.minStock)})`,
+      title: "Peringatan Stok Menipis",
+      body: `${name} tersisa ${formatQuantity(item.qty)} ${formatUnit(item)}`,
       data: { ...payload },
     };
 
@@ -209,6 +209,19 @@ function formatQuantity(value: number): string {
     return "0";
   }
   return numeric.toLocaleString("id-ID");
+}
+
+/** Utamakan satuan pendek (pcs/kg), lalu nama satuan, lalu fallback "pcs". */
+function formatUnit(item: CriticalStockItem): string {
+  const shortName = item.unitShortName?.trim();
+  if (shortName) {
+    return shortName;
+  }
+  const name = item.unitName?.trim();
+  if (name) {
+    return name;
+  }
+  return "pcs";
 }
 
 function buildPayload(item: CriticalStockItem): StockLowNotificationPayload {

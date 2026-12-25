@@ -406,6 +406,8 @@ describe("SupabaseStockRepository critical stock", () => {
       qty: "2",
       min_stock: "5",
       status: "habis",
+      unit_name: "Piece",
+      unit_short_name: "pcs",
     };
     const menipisRow = {
       variant_id: "v-menipis",
@@ -414,6 +416,8 @@ describe("SupabaseStockRepository critical stock", () => {
       qty: 4,
       min_stock: 10,
       status: "menipis",
+      unit_name: "Kilogram",
+      unit_short_name: "kg",
     };
     const builders: {
       filters: Record<string, unknown>;
@@ -455,6 +459,8 @@ describe("SupabaseStockRepository critical stock", () => {
           qty: 2,
           minStock: 5,
           status: "habis",
+          unitName: "Piece",
+          unitShortName: "pcs",
         },
         {
           variantId: "v-habis",
@@ -463,6 +469,8 @@ describe("SupabaseStockRepository critical stock", () => {
           qty: 2,
           minStock: 5,
           status: "habis",
+          unitName: "Piece",
+          unitShortName: "pcs",
         },
         {
           variantId: "v-menipis",
@@ -471,6 +479,8 @@ describe("SupabaseStockRepository critical stock", () => {
           qty: 4,
           minStock: 10,
           status: "menipis",
+          unitName: "Kilogram",
+          unitShortName: "kg",
         },
       ]);
     }

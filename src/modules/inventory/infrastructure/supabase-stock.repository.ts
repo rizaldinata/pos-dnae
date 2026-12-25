@@ -44,7 +44,18 @@ const OVERVIEW_SELECT =
   "variant_id,product_id,product_name,variant_name,sku,barcode,category_id,category_name,min_stock,track_stock,qty,status";
 
 const CRITICAL_SELECT =
-  "variant_id,product_name,variant_name,qty,min_stock,status";
+  "variant_id,product_name,variant_name,qty,min_stock,status,unit_name,unit_short_name";
+
+interface CriticalStockRow {
+  variant_id: string | null;
+  product_name: string | null;
+  variant_name: string | null;
+  qty: number | string | null;
+  min_stock: number | string | null;
+  status: string | null;
+  unit_name: string | null;
+  unit_short_name: string | null;
+}
 
 interface ExpiringBatchRow {
   id: string;
@@ -203,7 +214,7 @@ export class SupabaseStockRepository implements IStockRepository {
         new InvariantViolationError(`Database error: ${error.message}`)
       );
     }
-    const items = ((data ?? []) as unknown as StockOverviewRow[]).map(
+    const items = ((data ?? []) as unknown as CriticalStockRow[]).map(
       (row): CriticalStockItem => ({
         variantId: row.variant_id ?? "",
         productName: row.product_name ?? "-",
@@ -211,6 +222,8 @@ export class SupabaseStockRepository implements IStockRepository {
         qty: Number(row.qty ?? 0),
         minStock: Number(row.min_stock ?? 0),
         status: row.status === "habis" ? "habis" : "menipis",
+        unitName: row.unit_name,
+        unitShortName: row.unit_short_name,
       })
     );
     return ok(items);
@@ -232,7 +245,7 @@ export class SupabaseStockRepository implements IStockRepository {
         new InvariantViolationError(`Database error: ${error.message}`)
       );
     }
-    const items = ((data ?? []) as unknown as StockOverviewRow[]).map(
+    const items = ((data ?? []) as unknown as CriticalStockRow[]).map(
       (row): CriticalStockItem => ({
         variantId: row.variant_id ?? "",
         productName: row.product_name ?? "-",
@@ -240,6 +253,8 @@ export class SupabaseStockRepository implements IStockRepository {
         qty: Number(row.qty ?? 0),
         minStock: Number(row.min_stock ?? 0),
         status,
+        unitName: row.unit_name,
+        unitShortName: row.unit_short_name,
       })
     );
     return ok(items);

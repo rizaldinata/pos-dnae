@@ -314,8 +314,8 @@ describe("ScanCriticalStockUseCase", () => {
     expect(push.sendToTokens).toHaveBeenCalledWith(
       ["tok-owner-1", "tok-gudang-1"],
       {
-        title: "Stok kritis",
-        body: "Indomie Goreng tersisa 2 (minimum 5)",
+        title: "Peringatan Stok Menipis",
+        body: "Indomie Goreng tersisa 2 pcs",
         data: {
           type: "stock_low",
           variant_id: "variant-1",
@@ -407,14 +407,45 @@ describe("ScanCriticalStockUseCase", () => {
 
     expect(result.success).toBe(true);
     expect(push.sendToTokens).toHaveBeenCalledWith(expect.any(Array), {
-      title: "Stok kritis",
-      body: "Paket Hemat - Reguler tersisa 1 (minimum 2)",
+      title: "Peringatan Stok Menipis",
+      body: "Paket Hemat - Reguler tersisa 1 pcs",
       data: {
         type: "stock_low",
         variant_id: "variant-bundle",
         name: "Paket Hemat - Reguler",
         stock: "1",
         min_stock: "2",
+        status: "menipis",
+      },
+    });
+  });
+
+  it("memakai satuan produk pada body notifikasi", async () => {
+    const { useCase, push } = setup({
+      items: [
+        lowItem({
+          variantId: "variant-beras",
+          productName: "Beras",
+          variantName: "Premium",
+          qty: 2.5,
+          minStock: 5,
+          unitShortName: "kg",
+        }),
+      ],
+    });
+
+    const result = await useCase.execute();
+
+    expect(result.success).toBe(true);
+    expect(push.sendToTokens).toHaveBeenCalledWith(expect.any(Array), {
+      title: "Peringatan Stok Menipis",
+      body: "Beras - Premium tersisa 2,5 kg",
+      data: {
+        type: "stock_low",
+        variant_id: "variant-beras",
+        name: "Beras - Premium",
+        stock: "2.5",
+        min_stock: "5",
         status: "menipis",
       },
     });
@@ -517,7 +548,7 @@ describe("ScanCriticalStockUseCase", () => {
     expect(push.sendToTokens).toHaveBeenCalledWith(
       expect.any(Array),
       expect.objectContaining({
-        body: "Beras tersisa 4 (minimum 10)",
+        body: "Beras tersisa 4 pcs",
         data: expect.objectContaining({ variant_id: "variant-2" }),
       })
     );
@@ -552,6 +583,8 @@ describe("SupabaseStockRepository.listAllCriticalStock", () => {
           qty: "0",
           min_stock: "5",
           status: "habis",
+          unit_name: "Piece",
+          unit_short_name: "pcs",
         },
         {
           variant_id: "v-menipis",
@@ -560,6 +593,8 @@ describe("SupabaseStockRepository.listAllCriticalStock", () => {
           qty: 4,
           min_stock: 10,
           status: "menipis",
+          unit_name: "Kilogram",
+          unit_short_name: "kg",
         },
       ],
       error: null,
@@ -591,6 +626,8 @@ describe("SupabaseStockRepository.listAllCriticalStock", () => {
           qty: 0,
           minStock: 5,
           status: "habis",
+          unitName: "Piece",
+          unitShortName: "pcs",
         },
         {
           variantId: "v-menipis",
@@ -599,6 +636,8 @@ describe("SupabaseStockRepository.listAllCriticalStock", () => {
           qty: 4,
           minStock: 10,
           status: "menipis",
+          unitName: "Kilogram",
+          unitShortName: "kg",
         },
       ]);
     }

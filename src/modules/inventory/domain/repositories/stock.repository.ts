@@ -74,6 +74,10 @@ export interface CriticalStockItem {
   qty: number;
   minStock: number;
   status: StockStatus;
+  /** Satuan panjang dari produk (mis. "Piece"); untuk pesan notifikasi. */
+  unitName?: string | null;
+  /** Satuan pendek dari produk (mis. "pcs"); untuk pesan notifikasi. */
+  unitShortName?: string | null;
 }
 
 export interface IStockRepository {

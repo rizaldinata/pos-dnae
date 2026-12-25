@@ -150,6 +150,8 @@ import {
 } from "@/modules/inventory/application/use-cases/expiry.use-cases";
 import { GetCriticalStockSummaryUseCase } from "@/modules/inventory/application/use-cases/critical-stock.use-cases";
 import { GetMobileDashboardSummaryUseCase } from "@/modules/mobile/application/use-cases/get-mobile-dashboard-summary.use-case";
+import { GetMobileStockWidgetUseCase } from "@/modules/mobile/application/use-cases/get-mobile-stock-widget.use-case";
+import { SupabaseMobileStockWidgetRepository } from "@/modules/mobile/infrastructure/supabase-mobile-stock-widget.repository";
 import {
   AdjustStockUseCase,
   ApproveOpnameUseCase,
@@ -356,6 +358,7 @@ export interface AppContainer {
     refreshSession: RefreshMobileSessionUseCase;
     logout: MobileLogoutUseCase;
     getDashboardSummary: GetMobileDashboardSummaryUseCase;
+    getStockWidget: GetMobileStockWidgetUseCase;
   };
   notifications: {
     registerDeviceToken: RegisterDeviceTokenUseCase;
@@ -660,6 +663,10 @@ export function createContainer(
         new GetCriticalStockSummaryUseCase(stockRepository),
         orderRepository,
         getSalesReportUseCase
+      ),
+      // Widget stok memakai client user (RLS) agar data mengikuti hak akses.
+      getStockWidget: new GetMobileStockWidgetUseCase(
+        new SupabaseMobileStockWidgetRepository(supabase)
       ),
     },
     notifications: {
