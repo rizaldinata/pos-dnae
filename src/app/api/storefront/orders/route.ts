@@ -1,4 +1,5 @@
 import { getAppContainer } from "@/di/container";
+import { notifyCriticalStockSafely } from "@/modules/notifications/presentation/notify-critical-stock";
 import { isErr } from "@/shared/kernel/result";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,19 @@ export async function POST(request: Request) {
       code === "OUT_OF_STOCK" || code === "PRODUCT_UNAVAILABLE" ? 409 : 400;
     return Response.json({ message: result.error.message, code }, { status });
   }
+
+  // Notifikasi pesanan baru bersifat best-effort: tidak boleh mengubah
+  // respons sukses pembuatan order.
+  try {
+    await container.notifications.notifyNewOrder.execute({
+      orderId: result.data.id,
+      orderNo: result.data.orderNo,
+      total: result.data.total,
+    });
+  } catch {
+    // Abaikan kegagalan notifikasi.
+  }
+  await notifyCriticalStockSafely(container);
 
   return Response.json(
     {

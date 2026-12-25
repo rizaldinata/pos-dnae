@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getAppContainer } from "@/di/container";
 import { requirePermission } from "@/modules/iam/presentation/actions/require-permission";
+import { notifyCriticalStockSafely } from "@/modules/notifications/presentation/notify-critical-stock";
 import { isErr } from "@/shared/kernel/result";
 
 export interface VoidReturnActionState {
@@ -33,6 +34,7 @@ export async function voidSaleAction(
   revalidatePath(`/laporan/transaksi/${saleId}`);
   revalidatePath("/laporan/penjualan");
   revalidatePath("/stok");
+  await notifyCriticalStockSafely(container);
   return {
     success: true,
     message: `Transaksi ${result.data.sale.invoiceNo} di-void`,
@@ -62,6 +64,7 @@ export async function createReturnAction(
   revalidatePath("/laporan/penjualan");
   revalidatePath("/laporan/retur");
   revalidatePath("/stok");
+  await notifyCriticalStockSafely(container);
   return {
     success: true,
     message: `Retur berhasil. Total refund Rp ${result.data.totalRefund.toLocaleString("id-ID")}`,

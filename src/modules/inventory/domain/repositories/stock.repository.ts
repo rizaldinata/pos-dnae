@@ -67,6 +67,15 @@ export interface StockBatchInfo {
   expiryDate: string | null;
 }
 
+export interface CriticalStockItem {
+  variantId: string;
+  productName: string;
+  variantName: string;
+  qty: number;
+  minStock: number;
+  status: StockStatus;
+}
+
 export interface IStockRepository {
   getByVariantId(variantId: string): Promise<Result<Stock | null, DomainError>>;
   listOverview(
@@ -79,6 +88,20 @@ export interface IStockRepository {
     record: AdjustStockRecord
   ): Promise<Result<AdjustStockResult, DomainError>>;
   countLowStock(): Promise<Result<number, DomainError>>;
+  /** Jumlah varian ber-tracking stok dengan status menipis/habis. */
+  countCriticalStock(): Promise<Result<number, DomainError>>;
+  /**
+   * Daftar varian ber-tracking stok berstatus menipis/habis, maksimal `limit`.
+   * Urutan: habis lebih dulu, lalu menipis, lalu nama produk.
+   */
+  listCriticalStockItems(
+    limit: number
+  ): Promise<Result<CriticalStockItem[], DomainError>>;
+  /**
+   * Semua varian ber-tracking stok berstatus menipis/habis untuk sinkronisasi
+   * state notifikasi (tanpa paginasi kecil; dibatasi wajar 1000 item).
+   */
+  listAllCriticalStock(): Promise<Result<CriticalStockItem[], DomainError>>;
   /** Jumlah batch dengan qty > 0 yang sudah lewat / mendekati kedaluwarsa. */
   countExpiringBatches(
     warningDays: number

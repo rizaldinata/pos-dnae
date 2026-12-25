@@ -82,6 +82,9 @@ function stockRepo(options?: {
       throw new InvariantViolationError("not used");
     },
     countLowStock: async () => ok(0),
+    countCriticalStock: async () => ok(0),
+    listCriticalStockItems: async () => ok([]),
+    listAllCriticalStock: async () => ok([]),
     countExpiringBatches: async (warningDays) => {
       capturedWarningDays = warningDays;
       return ok(options?.count ?? 0);

@@ -25,6 +25,7 @@ import type {
   ListOrdersFilter,
   ListOrdersResult,
   PlaceOrderRecord,
+  RecentOrder,
 } from "../domain/repositories/order.repository";
 
 interface OrderItemRow {
@@ -59,6 +60,14 @@ interface OrderRow {
 }
 
 type OrderWithItemsRow = OrderRow & { order_items: OrderItemRow[] };
+
+interface RecentOrderRow {
+  id: string;
+  order_no: string;
+  total: number | string;
+  status: string;
+  created_at: string;
+}
 
 const ORDER_WITH_ITEMS_SELECT = "*, order_items(*)";
 
@@ -215,6 +224,48 @@ export class SupabaseOrderRepository implements IOrderRepository {
       items: rows.map(mapSummary),
       total: count ?? 0,
     });
+  }
+
+  public async countPendingOrders(): Promise<Result<number, DomainError>> {
+    const { count, error } = await this.client
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending");
+    if (error) {
+      return err(
+        new InvariantViolationError(`Database error: ${error.message}`)
+      );
+    }
+    return ok(count ?? 0);
+  }
+
+  public async listRecentOrders(
+    limit: number
+  ): Promise<Result<RecentOrder[], DomainError>> {
+    const safeLimit = Math.min(Math.max(Math.trunc(limit), 0), 100);
+    if (safeLimit === 0) {
+      return ok([]);
+    }
+    const { data, error } = await this.client
+      .from("orders")
+      .select("id, order_no, total, status, created_at")
+      .order("created_at", { ascending: false })
+      .limit(safeLimit);
+    if (error) {
+      return err(
+        new InvariantViolationError(`Database error: ${error.message}`)
+      );
+    }
+    const rows = (data ?? []) as unknown as RecentOrderRow[];
+    return ok(
+      rows.map((row) => ({
+        id: row.id,
+        orderNo: row.order_no,
+        total: Number(row.total),
+        status: row.status as OrderStatus,
+        createdAt: row.created_at,
+      }))
+    );
   }
 
   public async updateStatus(

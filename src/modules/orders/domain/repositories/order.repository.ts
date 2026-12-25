@@ -29,6 +29,14 @@ export interface ListOrdersResult {
   total: number;
 }
 
+export interface RecentOrder {
+  id: string;
+  orderNo: string;
+  total: number;
+  status: OrderStatus;
+  createdAt: string;
+}
+
 /**
  * Port penyimpanan pesanan online. Semua operasi dijalankan server-side
  * via service-role client (tabel tidak dapat diakses anon langsung).
@@ -51,6 +59,12 @@ export interface IOrderRepository {
   listOrders(
     filter: ListOrdersFilter
   ): Promise<Result<ListOrdersResult, DomainError>>;
+
+  /** Jumlah pesanan dengan status pending (pesanan masuk). */
+  countPendingOrders(): Promise<Result<number, DomainError>>;
+
+  /** Pesanan terbaru (semua status) tanpa items, maksimal `limit`. */
+  listRecentOrders(limit: number): Promise<Result<RecentOrder[], DomainError>>;
 
   /**
    * Mengubah status dengan guard optimistic (`expected`): gagal bila status

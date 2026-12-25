@@ -2,6 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/infrastructure/supabase/types";
 import { createSupabaseServerClient } from "@/shared/infrastructure/supabase/server-client";
 import { createSupabaseAdminClient } from "@/shared/infrastructure/supabase/admin-client";
+import {
+  createSupabaseAnonClient,
+  createSupabaseBearerClient,
+} from "@/shared/infrastructure/supabase/bearer-client";
 
 // Sales module dependencies
 import { SupabaseSaleRepository } from "@/modules/sales/infrastructure/supabase-sale.repository";
@@ -61,6 +65,25 @@ import {
   ListPermissionsUseCase,
   UpdateRoleUseCase,
 } from "@/modules/iam/application/use-cases/role.use-cases";
+import { SupabaseMobileAuthService } from "@/modules/iam/infrastructure/supabase-mobile-auth.service";
+import {
+  MobileLoginUseCase,
+  MobileLogoutUseCase,
+  RefreshMobileSessionUseCase,
+} from "@/modules/iam/application/use-cases/mobile-auth.use-cases";
+import { SupabaseDeviceTokenRepository } from "@/modules/notifications/infrastructure/supabase-device-token.repository";
+import {
+  DeactivateDeviceTokenUseCase,
+  RegisterDeviceTokenUseCase,
+} from "@/modules/notifications/application/use-cases/device-token.use-cases";
+import { SupabaseNotificationLogRepository } from "@/modules/notifications/infrastructure/supabase-notification-log.repository";
+import { SupabaseStockAlertStateRepository } from "@/modules/notifications/infrastructure/supabase-stock-alert-state.repository";
+import { FcmPushSender } from "@/modules/notifications/infrastructure/fcm-push-sender";
+import type { INotificationLogRepository } from "@/modules/notifications/domain/repositories/notification-log.repository";
+import type { IStockAlertStateRepository } from "@/modules/notifications/domain/repositories/stock-alert-state.repository";
+import type { IPushSender } from "@/modules/notifications/application/ports/push-sender.port";
+import { NotifyNewOrderUseCase } from "@/modules/notifications/application/use-cases/notify-new-order.use-case";
+import { ScanCriticalStockUseCase } from "@/modules/notifications/application/use-cases/scan-critical-stock.use-case";
 
 // Catalog module dependencies
 import { SupabasePriceTierRepository } from "@/modules/catalog/infrastructure/supabase-price-tier.repository";
@@ -125,6 +148,8 @@ import {
   GetExpiringBatchesUseCase,
   GetExpiringCountUseCase,
 } from "@/modules/inventory/application/use-cases/expiry.use-cases";
+import { GetCriticalStockSummaryUseCase } from "@/modules/inventory/application/use-cases/critical-stock.use-cases";
+import { GetMobileDashboardSummaryUseCase } from "@/modules/mobile/application/use-cases/get-mobile-dashboard-summary.use-case";
 import {
   AdjustStockUseCase,
   ApproveOpnameUseCase,
@@ -326,6 +351,21 @@ export interface AppContainer {
     deleteRole: DeleteRoleUseCase;
     listPermissions: ListPermissionsUseCase;
   };
+  mobile: {
+    login: MobileLoginUseCase;
+    refreshSession: RefreshMobileSessionUseCase;
+    logout: MobileLogoutUseCase;
+    getDashboardSummary: GetMobileDashboardSummaryUseCase;
+  };
+  notifications: {
+    registerDeviceToken: RegisterDeviceTokenUseCase;
+    deactivateDeviceToken: DeactivateDeviceTokenUseCase;
+    notifyNewOrder: NotifyNewOrderUseCase;
+    scanCriticalStock: ScanCriticalStockUseCase;
+    notificationLogs: INotificationLogRepository;
+    stockAlertStates: IStockAlertStateRepository;
+    pushSender: IPushSender;
+  };
   catalog: {
     createProduct: CreateProductUseCase;
     updateProduct: UpdateProductUseCase;
@@ -472,6 +512,12 @@ export function createContainer(
   const userRepository = new SupabaseUserRepository(supabase, adminSupabase);
   const roleRepository = new SupabaseRoleRepository(supabase);
   const authService = new SupabaseAuthService(supabase, adminSupabase);
+  const mobileAuthService = new SupabaseMobileAuthService();
+  const createScopedUserRepository = (accessToken: string) =>
+    new SupabaseUserRepository(
+      createSupabaseBearerClient(accessToken),
+      adminSupabase
+    );
   // Pesanan online: dibaca/ditulis via service role (publik tanpa login).
   const orderRepository = new SupabaseOrderRepository(adminSupabase);
   const storefrontCatalogRepository = new SupabaseStorefrontCatalogRepository(
@@ -486,6 +532,10 @@ export function createContainer(
   const brandRepository = new SupabaseBrandRepository(supabase);
   const unitRepository = new SupabaseUnitRepository(supabase);
   const stockRepository = new SupabaseStockRepository(supabase);
+  // Reader stok untuk scan notifikasi server-side (termasuk route publik tanpa sesi).
+  const notificationStockRepository = new SupabaseStockRepository(
+    adminSupabase
+  );
   const stockMovementRepository = new SupabaseStockMovementRepository(
     supabase,
     stockRepository
@@ -494,6 +544,9 @@ export function createContainer(
   const paymentMethodRepository = new SupabasePaymentMethodRepository(supabase);
   const settingsRepository = new SupabaseSettingsRepository(supabase);
   const salesReportRepository = new SupabaseSalesReportRepository(supabase);
+  const getSalesReportUseCase = new GetSalesReportUseCase(
+    salesReportRepository
+  );
   const advancedReportRepository = new SupabaseAdvancedReportRepository(
     supabase
   );
@@ -512,6 +565,17 @@ export function createContainer(
     supabase
   );
   const financeReportRepository = new SupabaseFinanceReportRepository(supabase);
+  const deviceTokenRepository = new SupabaseDeviceTokenRepository(
+    supabase,
+    adminSupabase
+  );
+  const notificationLogRepository = new SupabaseNotificationLogRepository(
+    adminSupabase
+  );
+  const stockAlertStateRepository = new SupabaseStockAlertStateRepository(
+    adminSupabase
+  );
+  const pushSender = new FcmPushSender();
 
   return {
     sales: {
@@ -580,6 +644,46 @@ export function createContainer(
       updateRole: new UpdateRoleUseCase(roleRepository),
       deleteRole: new DeleteRoleUseCase(roleRepository),
       listPermissions: new ListPermissionsUseCase(roleRepository),
+    },
+    mobile: {
+      login: new MobileLoginUseCase(
+        mobileAuthService,
+        createScopedUserRepository
+      ),
+      refreshSession: new RefreshMobileSessionUseCase(
+        mobileAuthService,
+        createScopedUserRepository
+      ),
+      // Penonaktifan device token (fcm_token) dilakukan saat logout (best-effort).
+      logout: new MobileLogoutUseCase(mobileAuthService, deviceTokenRepository),
+      getDashboardSummary: new GetMobileDashboardSummaryUseCase(
+        new GetCriticalStockSummaryUseCase(stockRepository),
+        orderRepository,
+        getSalesReportUseCase
+      ),
+    },
+    notifications: {
+      registerDeviceToken: new RegisterDeviceTokenUseCase(
+        deviceTokenRepository
+      ),
+      deactivateDeviceToken: new DeactivateDeviceTokenUseCase(
+        deviceTokenRepository
+      ),
+      notifyNewOrder: new NotifyNewOrderUseCase(
+        deviceTokenRepository,
+        notificationLogRepository,
+        pushSender
+      ),
+      scanCriticalStock: new ScanCriticalStockUseCase(
+        notificationStockRepository,
+        stockAlertStateRepository,
+        notificationLogRepository,
+        deviceTokenRepository,
+        pushSender
+      ),
+      notificationLogs: notificationLogRepository,
+      stockAlertStates: stockAlertStateRepository,
+      pushSender,
     },
     catalog: {
       createProduct: new CreateProductUseCase(productRepository),
@@ -680,7 +784,7 @@ export function createContainer(
       listAuditActions: new ListAuditActionsUseCase(auditRepository),
     },
     reporting: {
-      getSalesReport: new GetSalesReportUseCase(salesReportRepository),
+      getSalesReport: getSalesReportUseCase,
       getRecentTransactions: new GetRecentTransactionsUseCase(
         salesReportRepository
       ),
@@ -790,6 +894,33 @@ export function createContainer(
  */
 export async function getAppContainer(): Promise<AppContainer> {
   const supabase = await createSupabaseServerClient();
+  const adminSupabase = createSupabaseAdminClient();
+  return createContainer(supabase, adminSupabase);
+}
+
+/**
+ * Composition root untuk request mobile terautentikasi (Bearer token).
+ * Client anon + header Authorization mengikuti RLS user mobile.
+ */
+export function createMobileContainer(accessToken: string): {
+  supabase: SupabaseClient<Database>;
+  container: AppContainer;
+} {
+  const supabase = createSupabaseBearerClient(accessToken);
+  const adminSupabase = createSupabaseAdminClient();
+  return { supabase, container: createContainer(supabase, adminSupabase) };
+}
+
+export function getMobileContainer(accessToken: string): AppContainer {
+  return createMobileContainer(accessToken).container;
+}
+
+/**
+ * Composition root untuk endpoint auth mobile pra-login (login/refresh).
+ * Memakai anon client stateless tanpa cookie web.
+ */
+export function getMobileAuthContainer(): AppContainer {
+  const supabase = createSupabaseAnonClient();
   const adminSupabase = createSupabaseAdminClient();
   return createContainer(supabase, adminSupabase);
 }

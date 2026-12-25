@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getAppContainer } from "@/di/container";
 import { requirePermission } from "@/modules/iam/presentation/actions/require-permission";
+import { notifyCriticalStockSafely } from "@/modules/notifications/presentation/notify-critical-stock";
 import { isErr } from "@/shared/kernel/result";
 
 export interface SupplierDTO {
@@ -224,6 +225,7 @@ export async function receiveGoodsAction(input: {
   refreshPO(input.poId);
   revalidatePath("/stok");
   revalidatePath("/produk");
+  await notifyCriticalStockSafely(container);
   return { success: true, message: `Barang diterima (${result.data.grNo})` };
 }
 

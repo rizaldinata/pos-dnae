@@ -135,6 +135,9 @@ describe("CheckoutUseCase", () => {
         throw new InvariantViolationError("not used");
       },
       countLowStock: async () => ok(0),
+      countCriticalStock: async () => ok(0),
+      listCriticalStockItems: async () => ok([]),
+      listAllCriticalStock: async () => ok([]),
       countExpiringBatches: async () => ok(0),
       listExpiringBatches: async () =>
         ok({ items: [], total: 0, page: 1, pageSize: 20 }),

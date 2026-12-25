@@ -2,6 +2,7 @@
 
 import { getAppContainer } from "@/di/container";
 import { requirePermission } from "@/modules/iam/presentation/actions/require-permission";
+import { notifyCriticalStockSafely } from "@/modules/notifications/presentation/notify-critical-stock";
 import { isErr } from "@/shared/kernel/result";
 import type {
   OnlineOrder,
@@ -209,6 +210,7 @@ export async function cancelOrderAction(input: {
   if (isErr(result)) {
     return { success: false, message: result.error.message, order: null };
   }
+  await notifyCriticalStockSafely(container);
   return {
     success: true,
     message: "Pesanan dibatalkan dan stok dikembalikan",

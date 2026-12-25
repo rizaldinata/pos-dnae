@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getAppContainer } from "@/di/container";
 import { requirePermission } from "@/modules/iam/presentation/actions/require-permission";
+import { notifyCriticalStockSafely } from "@/modules/notifications/presentation/notify-critical-stock";
 import { isErr } from "@/shared/kernel/result";
 
 export interface OpnameActionState {
@@ -30,6 +31,7 @@ export async function adjustStockAction(
     return { success: false, message: result.error.message };
   }
   revalidatePath("/stok");
+  await notifyCriticalStockSafely(container);
   return {
     success: true,
     message: `Stok disesuaikan ${result.data.oldQty} → ${result.data.newQty}`,
@@ -102,6 +104,7 @@ export async function approveOpnameAction(
   revalidatePath(`/stok/opname/${opnameId}`);
   revalidatePath("/stok");
   revalidatePath("/laporan/shift");
+  await notifyCriticalStockSafely(container);
   return {
     success: true,
     message: `Opname disetujui. ${result.data.adjustedItems} varian disesuaikan.`,

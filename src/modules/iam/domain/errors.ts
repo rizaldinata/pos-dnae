@@ -45,3 +45,11 @@ export class CannotDeactivateSelfError extends DomainError {
     super("Anda tidak dapat menonaktifkan akun sendiri");
   }
 }
+
+export class InvalidTokenError extends DomainError {
+  public readonly code = "INVALID_TOKEN";
+
+  constructor(message = "Token tidak valid atau sudah kedaluwarsa") {
+    super(message);
+  }
+}

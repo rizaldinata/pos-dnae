@@ -61,6 +61,9 @@ function setupStocks() {
     adjustStock: async (record) =>
       ok({ variantId: record.variantId, oldQty: 100, newQty: record.newQty }),
     countLowStock: async () => ok(0),
+    countCriticalStock: async () => ok(0),
+    listCriticalStockItems: async () => ok([]),
+    listAllCriticalStock: async () => ok([]),
     countExpiringBatches: async () => ok(0),
     listExpiringBatches: async () =>
       ok({ items: [], total: 0, page: 1, pageSize: 20 }),
@@ -102,6 +105,9 @@ describe("AdjustStockUseCase", () => {
         throw new Error("unreachable");
       },
       countLowStock: async () => ok(0),
+      countCriticalStock: async () => ok(0),
+      listCriticalStockItems: async () => ok([]),
+      listAllCriticalStock: async () => ok([]),
       countExpiringBatches: async () => ok(0),
       listExpiringBatches: async () =>
         ok({ items: [], total: 0, page: 1, pageSize: 20 }),

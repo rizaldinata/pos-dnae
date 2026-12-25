@@ -253,6 +253,50 @@ export type Database = {
         };
         Relationships: [];
       };
+      device_tokens: {
+        Row: {
+          created_at: string;
+          device_name: string | null;
+          fcm_token: string;
+          id: string;
+          is_active: boolean;
+          last_seen_at: string;
+          platform: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          device_name?: string | null;
+          fcm_token: string;
+          id?: string;
+          is_active?: boolean;
+          last_seen_at?: string;
+          platform: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          device_name?: string | null;
+          fcm_token?: string;
+          id?: string;
+          is_active?: boolean;
+          last_seen_at?: string;
+          platform?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "device_tokens_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       expense_categories: {
         Row: {
           created_at: string;
@@ -456,6 +500,42 @@ export type Database = {
           },
         ];
       };
+      notification_logs: {
+        Row: {
+          created_at: string;
+          dedupe_key: string;
+          error: string | null;
+          id: string;
+          payload: NonNullable<Json>;
+          ref_id: string;
+          sent_at: string | null;
+          status: string;
+          type: string;
+        };
+        Insert: {
+          created_at?: string;
+          dedupe_key: string;
+          error?: string | null;
+          id?: string;
+          payload?: NonNullable<Json>;
+          ref_id: string;
+          sent_at?: string | null;
+          status?: string;
+          type: string;
+        };
+        Update: {
+          created_at?: string;
+          dedupe_key?: string;
+          error?: string | null;
+          id?: string;
+          payload?: NonNullable<Json>;
+          ref_id?: string;
+          sent_at?: string | null;
+          status?: string;
+          type?: string;
+        };
+        Relationships: [];
+      };
       number_sequences: {
         Row: {
           last_value: number;
@@ -525,6 +605,13 @@ export type Database = {
             isOneToOne: false;
             referencedRelation: "product_variants";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "order_items_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: false;
+            referencedRelation: "stock_overview";
+            referencedColumns: ["variant_id"];
           },
         ];
       };
@@ -1575,6 +1662,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      stock_alert_states: {
+        Row: {
+          episode: number;
+          is_low: boolean;
+          updated_at: string;
+          variant_id: string;
+        };
+        Insert: {
+          episode?: number;
+          is_low?: boolean;
+          updated_at?: string;
+          variant_id: string;
+        };
+        Update: {
+          episode?: number;
+          is_low?: boolean;
+          updated_at?: string;
+          variant_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "stock_alert_states_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: true;
+            referencedRelation: "product_variants";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "stock_alert_states_variant_id_fkey";
+            columns: ["variant_id"];
+            isOneToOne: true;
+            referencedRelation: "stock_overview";
+            referencedColumns: ["variant_id"];
+          },
+        ];
+      };
       stock_batches: {
         Row: {
           batch_no: string;
@@ -2020,6 +2143,10 @@ export type Database = {
       };
       approve_stock_opname: { Args: { p_opname_id: string }; Returns: Json };
       build_sale_receipt: { Args: { p_sale_id: string }; Returns: Json };
+      cancel_online_order: {
+        Args: { p_actor: string; p_order_id: string; p_reason: string };
+        Returns: Json;
+      };
       cash_flow_report: {
         Args: { p_from: string; p_to: string };
         Returns: {
@@ -2029,10 +2156,6 @@ export type Database = {
           flow_source: string;
           total: number;
         }[];
-      };
-      cancel_online_order: {
-        Args: { p_order_id: string; p_reason: string; p_actor: string | null };
-        Returns: Json;
       };
       close_shift: {
         Args: { p_closing_cash: number; p_note?: string; p_shift_id: string };

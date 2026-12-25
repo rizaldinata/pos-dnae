@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/shared/infrastructure/supabase/types";
 import type {
+  CriticalStockItem,
   IStockMovementRepository,
   IStockRepository,
   ExpiringBatchFilter,
@@ -27,7 +28,7 @@ import {
   type StockMovementRow,
   type StockOverviewRow,
 } from "@/modules/inventory/infrastructure/mappers/stock.mapper";
-import { err, ok, type Result } from "@/shared/kernel/result";
+import { err, isErr, ok, type Result } from "@/shared/kernel/result";
 import {
   InvariantViolationError,
   ValidationError,
@@ -41,6 +42,9 @@ import { toISODateJakarta } from "@/shared/lib/date";
 
 const OVERVIEW_SELECT =
   "variant_id,product_id,product_name,variant_name,sku,barcode,category_id,category_name,min_stock,track_stock,qty,status";
+
+const CRITICAL_SELECT =
+  "variant_id,product_name,variant_name,qty,min_stock,status";
 
 interface ExpiringBatchRow {
   id: string;
@@ -147,6 +151,98 @@ export class SupabaseStockRepository implements IStockRepository {
       );
     }
     return ok(count ?? 0);
+  }
+
+  public async countCriticalStock(): Promise<Result<number, DomainError>> {
+    const { count, error } = await this.client
+      .from("stock_overview")
+      .select("variant_id", { count: "exact", head: true })
+      .eq("track_stock", true)
+      .in("status", ["menipis", "habis"]);
+    if (error) {
+      return err(
+        new InvariantViolationError(`Database error: ${error.message}`)
+      );
+    }
+    return ok(count ?? 0);
+  }
+
+  public async listCriticalStockItems(
+    limit: number
+  ): Promise<Result<CriticalStockItem[], DomainError>> {
+    const safeLimit = Math.min(Math.max(Math.trunc(limit), 0), 100);
+    if (safeLimit === 0) {
+      return ok([]);
+    }
+
+    const [habis, menipis] = await Promise.all([
+      this.listCriticalByStatus("habis", safeLimit),
+      this.listCriticalByStatus("menipis", safeLimit),
+    ]);
+    if (isErr(habis)) {
+      return err(habis.error);
+    }
+    if (isErr(menipis)) {
+      return err(menipis.error);
+    }
+    return ok([...habis.data, ...menipis.data].slice(0, safeLimit));
+  }
+
+  public async listAllCriticalStock(): Promise<
+    Result<CriticalStockItem[], DomainError>
+  > {
+    const { data, error } = await this.client
+      .from("stock_overview")
+      .select(CRITICAL_SELECT)
+      .eq("track_stock", true)
+      .in("status", ["menipis", "habis"])
+      .order("product_name", { ascending: true })
+      .limit(1000);
+    if (error) {
+      return err(
+        new InvariantViolationError(`Database error: ${error.message}`)
+      );
+    }
+    const items = ((data ?? []) as unknown as StockOverviewRow[]).map(
+      (row): CriticalStockItem => ({
+        variantId: row.variant_id ?? "",
+        productName: row.product_name ?? "-",
+        variantName: row.variant_name ?? "",
+        qty: Number(row.qty ?? 0),
+        minStock: Number(row.min_stock ?? 0),
+        status: row.status === "habis" ? "habis" : "menipis",
+      })
+    );
+    return ok(items);
+  }
+
+  private async listCriticalByStatus(
+    status: "habis" | "menipis",
+    limit: number
+  ): Promise<Result<CriticalStockItem[], DomainError>> {
+    const { data, error } = await this.client
+      .from("stock_overview")
+      .select(CRITICAL_SELECT)
+      .eq("track_stock", true)
+      .eq("status", status)
+      .order("product_name", { ascending: true })
+      .limit(limit);
+    if (error) {
+      return err(
+        new InvariantViolationError(`Database error: ${error.message}`)
+      );
+    }
+    const items = ((data ?? []) as unknown as StockOverviewRow[]).map(
+      (row): CriticalStockItem => ({
+        variantId: row.variant_id ?? "",
+        productName: row.product_name ?? "-",
+        variantName: row.variant_name ?? "",
+        qty: Number(row.qty ?? 0),
+        minStock: Number(row.min_stock ?? 0),
+        status,
+      })
+    );
+    return ok(items);
   }
 
   public async listOverview(

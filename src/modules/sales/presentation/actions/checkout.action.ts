@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getAppContainer } from "@/di/container";
 import { requirePermission } from "@/modules/iam/presentation/actions/require-permission";
+import { notifyCriticalStockSafely } from "@/modules/notifications/presentation/notify-critical-stock";
 import { isErr } from "@/shared/kernel/result";
 
 export interface ReceiptItemDTO {
@@ -94,6 +95,7 @@ export async function checkoutAction(
 
   const { sale, items, payments } = result.data;
   revalidatePath("/stok");
+  await notifyCriticalStockSafely(container);
 
   return {
     success: true,

@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { getAppContainer } from "@/di/container";
 import { requirePermission } from "@/modules/iam/presentation/actions/require-permission";
+import { notifyCriticalStockSafely } from "@/modules/notifications/presentation/notify-critical-stock";
 import { isErr } from "@/shared/kernel/result";
 import {
   parseImportFile,
@@ -168,6 +169,7 @@ export async function updateProductAction(
 
   revalidatePath("/produk");
   revalidatePath(`/produk/${productId}`);
+  await notifyCriticalStockSafely(container);
   return {
     success: true,
     message: `Produk "${result.data.name}" berhasil diperbarui`,
@@ -380,6 +382,7 @@ export async function importProductsAction(
 
   const { imported, failed, errors } = result.data;
   revalidatePath("/produk");
+  await notifyCriticalStockSafely(container);
   return {
     success: true,
     message:
