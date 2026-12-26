@@ -691,6 +691,7 @@ describe("POST /api/storefront/orders critical stock hook", () => {
     id: "10000000-0000-4000-8000-000000000001",
     orderNo: "ORD-20261224-0001",
     subtotal: 25000,
+    shippingCost: 0,
     total: 25000,
     createdAt: "2026-12-24T10:00:00.000Z",
   };
@@ -734,6 +735,8 @@ describe("POST /api/storefront/orders critical stock hook", () => {
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toEqual({
       orderNo: placed.orderNo,
+      subtotal: placed.subtotal,
+      shippingCost: placed.shippingCost,
       total: placed.total,
       createdAt: placed.createdAt,
     });
@@ -749,6 +752,8 @@ describe("POST /api/storefront/orders critical stock hook", () => {
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toEqual({
       orderNo: placed.orderNo,
+      subtotal: placed.subtotal,
+      shippingCost: placed.shippingCost,
       total: placed.total,
       createdAt: placed.createdAt,
     });

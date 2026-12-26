@@ -41,6 +41,8 @@ export async function POST(request: Request) {
   return Response.json(
     {
       orderNo: result.data.orderNo,
+      subtotal: result.data.subtotal,
+      shippingCost: result.data.shippingCost,
       total: result.data.total,
       createdAt: result.data.createdAt,
     },

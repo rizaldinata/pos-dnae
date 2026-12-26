@@ -622,6 +622,9 @@ export type Database = {
           created_at: string;
           customer_name: string;
           customer_phone: string;
+          delivery_lat: number | null;
+          delivery_lng: number | null;
+          distance_km: number;
           fulfillment: string;
           id: string;
           note: string;
@@ -630,6 +633,7 @@ export type Database = {
           payment_type: string;
           processed_at: string | null;
           processed_by: string | null;
+          shipping_cost: number;
           status: string;
           subtotal: number;
           total: number;
@@ -641,6 +645,9 @@ export type Database = {
           created_at?: string;
           customer_name: string;
           customer_phone: string;
+          delivery_lat?: number | null;
+          delivery_lng?: number | null;
+          distance_km?: number;
           fulfillment: string;
           id?: string;
           note?: string;
@@ -649,6 +656,7 @@ export type Database = {
           payment_type: string;
           processed_at?: string | null;
           processed_by?: string | null;
+          shipping_cost?: number;
           status?: string;
           subtotal: number;
           total: number;
@@ -660,6 +668,9 @@ export type Database = {
           created_at?: string;
           customer_name?: string;
           customer_phone?: string;
+          delivery_lat?: number | null;
+          delivery_lng?: number | null;
+          distance_km?: number;
           fulfillment?: string;
           id?: string;
           note?: string;
@@ -668,6 +679,7 @@ export type Database = {
           payment_type?: string;
           processed_at?: string | null;
           processed_by?: string | null;
+          shipping_cost?: number;
           status?: string;
           subtotal?: number;
           total?: number;

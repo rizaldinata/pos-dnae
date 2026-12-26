@@ -113,6 +113,9 @@ export class SupabaseStorefrontCatalogRepository implements IStorefrontCatalogPo
       storePhone: settings.storePhone,
       storeLogoUrl: settings.storeLogoUrl,
       qrisImagePath: settings.qrisImageUrl,
+      storeLatitude: settings.storeLatitude,
+      storeLongitude: settings.storeLongitude,
+      maxDeliveryDistanceKm: settings.maxDeliveryDistanceKm,
     });
   }
 }

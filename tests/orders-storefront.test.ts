@@ -10,6 +10,7 @@ import {
   OrderNotFoundError,
 } from "@/modules/orders/domain/errors";
 import { PlaceOrderUseCase } from "@/modules/orders/application/use-cases/place-order.use-case";
+import { EstimateShippingUseCase } from "@/modules/orders/application/use-cases/estimate-shipping.use-case";
 import {
   GetOrderStatusUseCase,
   GetStorefrontDataUseCase,
@@ -46,6 +47,7 @@ const PLACED: PlacedOrder = {
   id: "10000000-0000-4000-8000-000000000001",
   orderNo: "ORD-20261015-0001",
   subtotal: 137000,
+  shippingCost: 0,
   total: 137000,
   createdAt: "2026-10-15T10:00:00+07:00",
 };
@@ -67,7 +69,34 @@ const STOREFRONT_SETTINGS: StorefrontSettings = {
   storePhone: "021-1234",
   storeLogoUrl: "",
   qrisImagePath: "",
+  storeLatitude: -7.4879328,
+  storeLongitude: 112.4348182,
+  maxDeliveryDistanceKm: 15,
 };
+
+/** Titik ~8 km di utara toko, di luar Kota Mojokerto. */
+const POINT_8KM = {
+  deliveryLat: -7.41607,
+  deliveryLng: 112.4348182,
+};
+
+/** Titik di dalam Kota Mojokerto, > 5 km dari toko. */
+const POINT_CITY = {
+  deliveryLat: -7.455,
+  deliveryLng: 112.469,
+};
+
+function stubCatalog(
+  settings: StorefrontSettings = STOREFRONT_SETTINGS
+): IStorefrontCatalogPort {
+  return {
+    listProducts: () => Promise.resolve(ok([])),
+    getSettings: () =>
+      Promise.resolve(ok(settings)) as Promise<
+        Result<StorefrontSettings, DomainError>
+      >,
+  };
+}
 
 function makeOrder(overrides: Partial<OnlineOrder> = {}): OnlineOrder {
   return {
@@ -82,7 +111,11 @@ function makeOrder(overrides: Partial<OnlineOrder> = {}): OnlineOrder {
     paymentProofPath: "",
     status: "pending",
     subtotal: PLACED.total,
+    shippingCost: 0,
     total: PLACED.total,
+    deliveryLat: null,
+    deliveryLng: null,
+    distanceKm: 0,
     cancelReason: "",
     processedBy: null,
     processedAt: null,
@@ -126,22 +159,35 @@ describe("PlaceOrderSchema", () => {
     expect(PlaceOrderSchema.safeParse(BASE_ORDER).success).toBe(true);
   });
 
-  it("menerima pesanan delivery dengan alamat", () => {
+  it("menerima pesanan delivery dengan titik lokasi", () => {
     const parsed = PlaceOrderSchema.safeParse({
       ...BASE_ORDER,
       fulfillment: "delivery",
+      deliveryLat: -7.4722,
+      deliveryLng: 112.4336,
       address: "Jl. Merdeka No. 1, Jakarta",
     });
     expect(parsed.success).toBe(true);
   });
 
-  it("menolak delivery tanpa alamat", () => {
+  it("menolak delivery tanpa titik lokasi", () => {
     const parsed = PlaceOrderSchema.safeParse({
       ...BASE_ORDER,
       fulfillment: "delivery",
       address: "",
     });
     expect(parsed.success).toBe(false);
+  });
+
+  it("menolak koordinat di luar rentang", () => {
+    expect(
+      PlaceOrderSchema.safeParse({
+        ...BASE_ORDER,
+        fulfillment: "delivery",
+        deliveryLat: 91,
+        deliveryLng: 112,
+      }).success
+    ).toBe(false);
   });
 
   it("menolak item kosong dan qty di luar batas", () => {
@@ -225,7 +271,7 @@ describe("mapPlaceOrderFailure", () => {
 
 describe("PlaceOrderUseCase", () => {
   it("mengembalikan ValidationError untuk payload rusak", async () => {
-    const useCase = new PlaceOrderUseCase(stubRepo());
+    const useCase = new PlaceOrderUseCase(stubRepo(), stubCatalog());
     const result = await useCase.execute({ customerName: "" });
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -233,23 +279,91 @@ describe("PlaceOrderUseCase", () => {
     }
   });
 
-  it("meneruskan hasil sukses dari repository", async () => {
+  it("meneruskan hasil sukses dari repository (pickup tanpa ongkir)", async () => {
     const useCase = new PlaceOrderUseCase(
       stubRepo({
         placeOrder: (record: PlaceOrderRecord) => {
           expect(record.customerPhone).toBe("0812 3456 7890");
           expect(record.items).toEqual([{ variantId: VARIANT_ID, qty: 2 }]);
+          expect(record.shippingCost).toBe(0);
+          expect(record.distanceKm).toBe(0);
+          expect(record.deliveryLat).toBeNull();
+          expect(record.deliveryLng).toBeNull();
           return Promise.resolve(ok(PLACED)) as Promise<
             Result<PlacedOrder, DomainError>
           >;
         },
-      })
+      }),
+      stubCatalog()
     );
     const result = await useCase.execute(BASE_ORDER);
     expect(result.success).toBe(true);
     if (result.success) {
       expect(result.data.orderNo).toBe("ORD-20261015-0001");
       expect(result.data.total).toBe(137000);
+    }
+  });
+
+  it("menghitung ongkir server-side untuk delivery di luar kota", async () => {
+    const useCase = new PlaceOrderUseCase(
+      stubRepo({
+        placeOrder: (record: PlaceOrderRecord) => {
+          expect(record.shippingCost).toBe(4000);
+          expect(record.distanceKm).toBeCloseTo(8, 0);
+          expect(record.deliveryLat).toBe(POINT_8KM.deliveryLat);
+          expect(record.deliveryLng).toBe(POINT_8KM.deliveryLng);
+          return Promise.resolve(
+            ok({ ...PLACED, shippingCost: 4000, total: 141000 })
+          ) as Promise<Result<PlacedOrder, DomainError>>;
+        },
+      }),
+      stubCatalog()
+    );
+    const result = await useCase.execute({
+      ...BASE_ORDER,
+      fulfillment: "delivery",
+      ...POINT_8KM,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.total).toBe(141000);
+    }
+  });
+
+  it("membebaskan ongkir di dalam Kota Mojokerto", async () => {
+    const useCase = new PlaceOrderUseCase(
+      stubRepo({
+        placeOrder: (record: PlaceOrderRecord) => {
+          expect(record.shippingCost).toBe(0);
+          expect(record.distanceKm).toBeGreaterThan(5);
+          return Promise.resolve(ok(PLACED)) as Promise<
+            Result<PlacedOrder, DomainError>
+          >;
+        },
+      }),
+      stubCatalog()
+    );
+    const result = await useCase.execute({
+      ...BASE_ORDER,
+      fulfillment: "delivery",
+      ...POINT_CITY,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("menolak delivery di luar batas jarak maksimum", async () => {
+    const useCase = new PlaceOrderUseCase(
+      stubRepo(),
+      stubCatalog({ ...STOREFRONT_SETTINGS, maxDeliveryDistanceKm: 3 })
+    );
+    const result = await useCase.execute({
+      ...BASE_ORDER,
+      fulfillment: "delivery",
+      ...POINT_8KM,
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.code).toBe("DELIVERY_OUT_OF_RANGE");
     }
   });
 
@@ -260,7 +374,8 @@ describe("PlaceOrderUseCase", () => {
           Promise.resolve(err(new Error("OUT_OF_STOCK"))) as Promise<
             Result<PlacedOrder, DomainError>
           >,
-      })
+      }),
+      stubCatalog()
     );
     const result = await useCase.execute(BASE_ORDER);
     expect(result.success).toBe(false);
@@ -360,6 +475,36 @@ describe("GetStorefrontDataUseCase", () => {
     if (result.success) {
       expect(result.data.products).toHaveLength(1);
       expect(result.data.settings.storeName).toBe("Toko DNAE");
+    }
+  });
+});
+
+describe("EstimateShippingUseCase", () => {
+  it("mengembalikan ongkir gratis untuk titik dalam kota", async () => {
+    const useCase = new EstimateShippingUseCase(stubCatalog());
+    const result = await useCase.execute({
+      latitude: POINT_CITY.deliveryLat,
+      longitude: POINT_CITY.deliveryLng,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.freeReason).toBe("city");
+      expect(result.data.shippingCost).toBe(0);
+    }
+  });
+
+  it("menghitung tarif dan menandai lokasi di luar jangkauan", async () => {
+    const useCase = new EstimateShippingUseCase(
+      stubCatalog({ ...STOREFRONT_SETTINGS, maxDeliveryDistanceKm: 5 })
+    );
+    const result = await useCase.execute({
+      latitude: POINT_8KM.deliveryLat,
+      longitude: POINT_8KM.deliveryLng,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.shippingCost).toBe(4000);
+      expect(result.data.outOfRange).toBe(true);
     }
   });
 });

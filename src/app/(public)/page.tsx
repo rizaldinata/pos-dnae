@@ -41,6 +41,8 @@ export default async function StorefrontPage() {
         storeAddress: settings.storeAddress,
         storePhone: settings.storePhone,
         storeLogoUrl: settings.storeLogoUrl,
+        storeLatitude: settings.storeLatitude,
+        storeLongitude: settings.storeLongitude,
       }}
     />
   );

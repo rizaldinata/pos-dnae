@@ -55,6 +55,8 @@ interface StorefrontProps {
     storeAddress: string;
     storePhone: string;
     storeLogoUrl: string;
+    storeLatitude: number;
+    storeLongitude: number;
   };
 }
 
@@ -70,6 +72,8 @@ const MIN_ITEMS_FOR_FILTERS = 10;
 // Lokasi toko untuk peta (Google Plus Code) dan alamat tampilan.
 const STORE_MAP_LOCATION =
   "GC6M+RW Sooko, Mojokerto Regency, East Java, Indonesia";
+// Tautan share Google Maps untuk tombol "Buka di Google Maps".
+const STORE_MAPS_URL = "https://maps.app.goo.gl/NA6bX4PZBUUWyZ4H8";
 const STORE_ADDRESS =
   "Perum Bumi Sooko Permai (BSP) Jln Nilam Blok V No 6, Sooko, Kabupaten Mojokerto";
 
@@ -1066,6 +1070,30 @@ export function Storefront({ products, settings }: StorefrontProps) {
               </Button>
             </div>
           ) : null}
+
+          {/* Informasi & Tombol Pemesanan Manual via WhatsApp */}
+          <div className="mt-10 flex flex-col items-center gap-3 text-center">
+            <p className="text-sm text-white">
+              Ingin pesan manual? Anda juga bisa memesan langsung melalui
+              WhatsApp di{" "}
+              <span className="font-semibold text-amber-200">
+                {STORE_WHATSAPP_NUMBER}
+              </span>
+              .
+            </p>
+            {waOrderLink ? (
+              <Button
+                asChild
+                size="lg"
+                className="rounded-full bg-amber-200 font-semibold text-[#991A1E] shadow-md hover:bg-amber-100"
+              >
+                <a href={waOrderLink} target="_blank" rel="noreferrer">
+                  <MessageCircle className="size-4" />
+                  Pesan Manual via WhatsApp
+                </a>
+              </Button>
+            ) : null}
+          </div>
         </div>
       </section>
 
@@ -1094,6 +1122,19 @@ export function Storefront({ products, settings }: StorefrontProps) {
               referrerPolicy="no-referrer-when-downgrade"
               allowFullScreen
             />
+          </div>
+
+          <div className="mt-5 flex justify-center">
+            <Button
+              asChild
+              size="lg"
+              className="rounded-full bg-amber-200 font-semibold text-[#991A1E] shadow-md hover:bg-amber-100"
+            >
+              <a href={STORE_MAPS_URL} target="_blank" rel="noreferrer">
+                <MapPin className="size-4" />
+                Buka di Google Maps
+              </a>
+            </Button>
           </div>
         </div>
       </section>
@@ -1293,10 +1334,13 @@ export function Storefront({ products, settings }: StorefrontProps) {
         </DialogContent>
       </Dialog>
 
-      {/* 9. Dialog Keranjang Belanja */}
+      {/* 9. Dialog Keranjang Belanja — panel samping kanan */}
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
-        <DialogContent className="max-w-md p-6 rounded-2xl">
-          <DialogHeader className="pb-3 border-b">
+        <DialogContent
+          side="right"
+          className="max-w-md border-white/20 bg-transparent p-6 backdrop-blur-xl"
+        >
+          <DialogHeader className="pb-3 pr-12">
             <DialogTitle className="flex items-center gap-2 text-lg font-bold text-amber-200">
               <ShoppingCart className="size-5 text-amber-200" />
               <span>Keranjang Belanja ({cartCount})</span>
@@ -1325,7 +1369,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
           ) : (
             <div className="flex flex-col gap-4">
               {/* Daftar Item Keranjang */}
-              <div className="flex flex-col gap-3 max-h-72 overflow-y-auto pr-1">
+              <div className="flex flex-col gap-3 max-h-[min(60vh,28rem)] overflow-y-auto pr-1">
                 {cart.map((line) => (
                   <div
                     key={line.variantId}
@@ -1391,9 +1435,9 @@ export function Storefront({ products, settings }: StorefrontProps) {
                     {formatRupiah(cartTotal)}
                   </span>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  * Biaya pengantaran (bila memilih kurir) dapat dikonfirmasi
-                  langsung dengan toko saat pesanan diproses.
+                <p className="text-xs text-white/60">
+                  Belum termasuk ongkir. Ongkir dihitung otomatis saat Anda
+                  memilih titik pengiriman.
                 </p>
               </div>
 
@@ -1419,6 +1463,10 @@ export function Storefront({ products, settings }: StorefrontProps) {
         onOpenChange={setCheckoutOpen}
         cart={cart}
         total={cartTotal}
+        storeLocation={{
+          lat: settings.storeLatitude,
+          lng: settings.storeLongitude,
+        }}
         onOrdered={handleOrdered}
       />
 

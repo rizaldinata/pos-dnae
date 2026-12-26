@@ -41,6 +41,11 @@ export interface OrderDetailDTO extends OrderListItemDTO {
   address: string;
   note: string;
   cancelReason: string;
+  subtotal: number;
+  shippingCost: number;
+  distanceKm: number;
+  deliveryLat: number | null;
+  deliveryLng: number | null;
   items: OrderItemDTO[];
   /** Signed URL bukti bayar QRIS (1 jam); null bila tidak ada/gagal. */
   proofUrl: string | null;
@@ -102,6 +107,11 @@ async function toDetailDTO(
     address: order.address,
     note: order.note,
     cancelReason: order.cancelReason,
+    subtotal: order.subtotal,
+    shippingCost: order.shippingCost,
+    distanceKm: order.distanceKm,
+    deliveryLat: order.deliveryLat,
+    deliveryLng: order.deliveryLng,
     items: order.items.map(toItemDTO),
     proofUrl,
   };

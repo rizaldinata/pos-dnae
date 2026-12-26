@@ -51,7 +51,11 @@ interface OrderRow {
   payment_proof_path: string;
   status: string;
   subtotal: number;
+  shipping_cost: number;
   total: number;
+  delivery_lat: number | null;
+  delivery_lng: number | null;
+  distance_km: number;
   cancel_reason: string;
   processed_by: string | null;
   processed_at: string | null;
@@ -95,7 +99,17 @@ function mapOrder(row: OrderWithItemsRow): OnlineOrder {
     paymentProofPath: row.payment_proof_path,
     status: row.status as OrderStatus,
     subtotal: Number(row.subtotal),
+    shippingCost: Number(row.shipping_cost ?? 0),
     total: Number(row.total),
+    deliveryLat:
+      row.delivery_lat === null || row.delivery_lat === undefined
+        ? null
+        : Number(row.delivery_lat),
+    deliveryLng:
+      row.delivery_lng === null || row.delivery_lng === undefined
+        ? null
+        : Number(row.delivery_lng),
+    distanceKm: Number(row.distance_km ?? 0),
     cancelReason: row.cancel_reason,
     processedBy: row.processed_by,
     processedAt: row.processed_at,
@@ -137,6 +151,7 @@ export class SupabaseOrderRepository implements IOrderRepository {
         id: string;
         orderNo: string;
         subtotal: number;
+        shippingCost: number;
         total: number;
         createdAt: string;
       },
@@ -151,6 +166,10 @@ export class SupabaseOrderRepository implements IOrderRepository {
         address: record.address,
         note: record.note,
         payment_type: record.paymentType,
+        delivery_lat: record.deliveryLat,
+        delivery_lng: record.deliveryLng,
+        distance_km: record.distanceKm,
+        shipping_cost: record.shippingCost,
         items: record.items.map((item) => ({
           variant_id: item.variantId,
           qty: item.qty,
@@ -166,6 +185,7 @@ export class SupabaseOrderRepository implements IOrderRepository {
       id: string;
       order_no: string;
       subtotal: number;
+      shipping_cost?: number;
       total: number;
       created_at: string;
     };
@@ -173,6 +193,7 @@ export class SupabaseOrderRepository implements IOrderRepository {
       id: placed.id,
       orderNo: placed.order_no,
       subtotal: Number(placed.subtotal),
+      shippingCost: Number(placed.shipping_cost ?? 0),
       total: Number(placed.total),
       createdAt: String(placed.created_at),
     });

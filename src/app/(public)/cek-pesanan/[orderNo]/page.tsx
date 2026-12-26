@@ -96,6 +96,14 @@ export default async function OrderStatusPage({
           {order.fulfillment === "delivery" && order.address ? (
             <Row label="Alamat" value={order.address} />
           ) : null}
+          {order.fulfillment === "delivery" &&
+          order.deliveryLat !== null &&
+          order.deliveryLng !== null ? (
+            <Row
+              label="Jarak"
+              value={`${order.distanceKm.toFixed(1)} km dari toko`}
+            />
+          ) : null}
           {order.note ? <Row label="Catatan" value={order.note} /> : null}
           <Row
             label="Pembayaran"
@@ -105,10 +113,37 @@ export default async function OrderStatusPage({
             label="Item"
             value={`${order.items.reduce((s, i) => s + i.qty, 0)} barang`}
           />
-          <div className="flex items-center justify-between border-t pt-3">
-            <span className="text-muted-foreground">Total</span>
-            <span className="font-semibold">{formatRupiah(order.total)}</span>
+          <div className="flex flex-col gap-1 border-t pt-3">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Subtotal</span>
+              <span>{formatRupiah(order.subtotal)}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">Ongkir</span>
+              <span>
+                {order.shippingCost > 0
+                  ? formatRupiah(order.shippingCost)
+                  : "Gratis"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between font-semibold">
+              <span>Total</span>
+              <span>{formatRupiah(order.total)}</span>
+            </div>
           </div>
+
+          {order.fulfillment === "delivery" &&
+          order.deliveryLat !== null &&
+          order.deliveryLng !== null ? (
+            <a
+              href={`https://maps.google.com/?q=${order.deliveryLat},${order.deliveryLng}`}
+              target="_blank"
+              rel="noreferrer"
+              className="text-sm underline"
+            >
+              Buka titik pengiriman di Google Maps
+            </a>
+          ) : null}
 
           {order.status === "cancelled" ? (
             <p className="rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm">

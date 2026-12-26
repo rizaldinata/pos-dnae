@@ -54,12 +54,20 @@ export async function updateStoreSettingsAction(
   }
 
   const container = await getAppContainer();
+  const numberField = (key: string): string | undefined => {
+    const raw = formData.get(key);
+    const text = typeof raw === "string" ? raw.trim() : "";
+    return text === "" ? undefined : text;
+  };
   const result = await container.settings.updateStoreSettings.execute({
     storeName: String(formData.get("storeName") ?? ""),
     storeAddress: String(formData.get("storeAddress") ?? ""),
     storePhone: String(formData.get("storePhone") ?? ""),
     storeLogoUrl: String(formData.get("storeLogoUrl") ?? ""),
     receiptFooter: String(formData.get("receiptFooter") ?? ""),
+    storeLatitude: numberField("storeLatitude"),
+    storeLongitude: numberField("storeLongitude"),
+    maxDeliveryDistanceKm: numberField("maxDeliveryDistanceKm"),
   });
 
   if (isErr(result)) {

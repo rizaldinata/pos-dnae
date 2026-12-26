@@ -55,6 +55,10 @@ describe("Store settings", () => {
     });
     expect(result.success).toBe(true);
     expect(store["store.name"]).toBe("Toko Baru");
+    expect(store["store.latitude"]).toBe(DEFAULT_STORE_SETTINGS.storeLatitude);
+    expect(store["shipping.max_distance_km"]).toBe(
+      DEFAULT_STORE_SETTINGS.maxDeliveryDistanceKm
+    );
     expect(store["tax.rate"]).toBeUndefined();
   });
 

@@ -418,6 +418,7 @@ describe("POST /api/storefront/orders notification hook", () => {
     id: ORDER_ID,
     orderNo: ORDER_NO,
     subtotal: TOTAL,
+    shippingCost: 0,
     total: TOTAL,
     createdAt: "2026-12-24T10:00:00.000Z",
   };
@@ -460,6 +461,8 @@ describe("POST /api/storefront/orders notification hook", () => {
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toEqual({
       orderNo: ORDER_NO,
+      subtotal: placed.subtotal,
+      shippingCost: placed.shippingCost,
       total: TOTAL,
       createdAt: placed.createdAt,
     });
@@ -478,6 +481,8 @@ describe("POST /api/storefront/orders notification hook", () => {
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toEqual({
       orderNo: ORDER_NO,
+      subtotal: placed.subtotal,
+      shippingCost: placed.shippingCost,
       total: TOTAL,
       createdAt: placed.createdAt,
     });

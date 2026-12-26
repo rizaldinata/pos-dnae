@@ -31,6 +31,7 @@ import { WahaReceiptSender } from "@/modules/sales/infrastructure/waha-receipt-s
 import { SupabaseOrderRepository } from "@/modules/orders/infrastructure/supabase-order.repository";
 import { SupabaseStorefrontCatalogRepository } from "@/modules/orders/infrastructure/supabase-storefront.repository";
 import { PlaceOrderUseCase } from "@/modules/orders/application/use-cases/place-order.use-case";
+import { EstimateShippingUseCase } from "@/modules/orders/application/use-cases/estimate-shipping.use-case";
 import {
   GetOrderStatusUseCase,
   GetStorefrontDataUseCase,
@@ -329,6 +330,7 @@ export interface AppContainer {
   };
   orders: {
     placeOrder: PlaceOrderUseCase;
+    estimateShipping: EstimateShippingUseCase;
     getStorefrontData: GetStorefrontDataUseCase;
     getStorefrontSettings: GetStorefrontSettingsUseCase;
     getOrderStatus: GetOrderStatusUseCase;
@@ -616,7 +618,13 @@ export function createContainer(
       resumeSale: new ResumeSaleUseCase(saleRepository),
     },
     orders: {
-      placeOrder: new PlaceOrderUseCase(orderRepository),
+      placeOrder: new PlaceOrderUseCase(
+        orderRepository,
+        storefrontCatalogRepository
+      ),
+      estimateShipping: new EstimateShippingUseCase(
+        storefrontCatalogRepository
+      ),
       getStorefrontData: new GetStorefrontDataUseCase(
         storefrontCatalogRepository
       ),

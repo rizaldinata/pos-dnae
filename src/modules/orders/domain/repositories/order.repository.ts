@@ -15,6 +15,13 @@ export interface PlaceOrderRecord {
   note: string;
   paymentType: "cod" | "qris";
   items: { variantId: string; qty: number }[];
+  /** Titik pengiriman; null untuk pickup. */
+  deliveryLat: number | null;
+  deliveryLng: number | null;
+  /** Jarak toko → titik pengiriman (km); 0 untuk pickup. */
+  distanceKm: number;
+  /** Ongkir final yang dihitung ulang di server; 0 untuk pickup/gratis. */
+  shippingCost: number;
 }
 
 export interface ListOrdersFilter {

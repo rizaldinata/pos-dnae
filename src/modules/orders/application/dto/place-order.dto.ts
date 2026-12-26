@@ -25,6 +25,18 @@ export const PlaceOrderSchema = z
     fulfillment: z.enum(["pickup", "delivery"], {
       error: "Cara penerimaan tidak valid",
     }),
+    // Koordinat titik pengiriman (dipakai untuk menghitung ongkir). Wajib
+    // bila fulfillment = delivery.
+    deliveryLat: z
+      .number({ error: "Latitude titik pengiriman harus angka" })
+      .min(-90, { error: "Latitude tidak valid" })
+      .max(90, { error: "Latitude tidak valid" })
+      .optional(),
+    deliveryLng: z
+      .number({ error: "Longitude titik pengiriman harus angka" })
+      .min(-180, { error: "Longitude tidak valid" })
+      .max(180, { error: "Longitude tidak valid" })
+      .optional(),
     address: z
       .string()
       .trim()
@@ -46,11 +58,14 @@ export const PlaceOrderSchema = z
       .max(50, { error: "Maksimal 50 baris item" }),
   })
   .superRefine((data, ctx) => {
-    if (data.fulfillment === "delivery" && data.address.length < 5) {
+    if (
+      data.fulfillment === "delivery" &&
+      (data.deliveryLat === undefined || data.deliveryLng === undefined)
+    ) {
       ctx.addIssue({
         code: "custom",
-        path: ["address"],
-        message: "Alamat pengiriman wajib diisi",
+        path: ["deliveryLat"],
+        message: "Titik lokasi pengiriman wajib dipilih",
       });
     }
     const seen = new Set<string>();

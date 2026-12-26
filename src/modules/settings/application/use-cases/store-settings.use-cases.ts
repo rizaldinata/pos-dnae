@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ISettingsRepository } from "@/modules/settings/domain/repositories/settings.repository";
 import {
+  DEFAULT_STORE_SETTINGS,
   isStoreSettingKey,
   mapRecordToStoreSettings,
   type StoreSettings,
@@ -26,6 +27,24 @@ export const StoreSettingsSchema = z.object({
     .max(30, { error: "Telepon maksimal 30 karakter" })
     .optional()
     .default(""),
+  storeLatitude: z.coerce
+    .number({ error: "Latitude harus angka" })
+    .min(-90, { error: "Latitude harus antara -90 dan 90" })
+    .max(90, { error: "Latitude harus antara -90 dan 90" })
+    .optional()
+    .default(DEFAULT_STORE_SETTINGS.storeLatitude),
+  storeLongitude: z.coerce
+    .number({ error: "Longitude harus angka" })
+    .min(-180, { error: "Longitude harus antara -180 dan 180" })
+    .max(180, { error: "Longitude harus antara -180 dan 180" })
+    .optional()
+    .default(DEFAULT_STORE_SETTINGS.storeLongitude),
+  maxDeliveryDistanceKm: z.coerce
+    .number({ error: "Jarak maksimum harus angka" })
+    .min(1, { error: "Jarak maksimum minimal 1 km" })
+    .max(200, { error: "Jarak maksimum maksimal 200 km" })
+    .optional()
+    .default(DEFAULT_STORE_SETTINGS.maxDeliveryDistanceKm),
   storeLogoUrl: z
     .string()
     .trim()
@@ -49,6 +68,9 @@ const TO_KEY: Record<Exclude<keyof StoreSettings, "qrisImageUrl">, string> = {
   storeAddress: "store.address",
   storePhone: "store.phone",
   storeLogoUrl: "store.logo_url",
+  storeLatitude: "store.latitude",
+  storeLongitude: "store.longitude",
+  maxDeliveryDistanceKm: "shipping.max_distance_km",
   receiptFooter: "receipt.footer",
 };
 

@@ -34,7 +34,14 @@ export interface OnlineOrder {
   paymentProofPath: string;
   status: OrderStatus;
   subtotal: number;
+  /** Ongkir yang dibekukan saat pesanan dibuat. */
+  shippingCost: number;
   total: number;
+  /** Koordinat titik pengiriman; null untuk pickup/pesanan lama. */
+  deliveryLat: number | null;
+  deliveryLng: number | null;
+  /** Jarak garis lurus toko → titik pengiriman (km) saat pesanan dibuat. */
+  distanceKm: number;
   cancelReason: string;
   processedBy: string | null;
   processedAt: string | null;
@@ -104,6 +111,11 @@ export interface StorefrontSettings {
   storeLogoUrl: string;
   /** Path gambar QRIS (bucket store-assets, public read). */
   qrisImagePath: string;
+  /** Koordinat toko untuk perhitungan ongkir dan pusat peta. */
+  storeLatitude: number;
+  storeLongitude: number;
+  /** Batas maksimum jarak pengiriman (km). */
+  maxDeliveryDistanceKm: number;
 }
 
 /** Hasil pembuatan pesanan oleh pelanggan. */
@@ -111,6 +123,7 @@ export interface PlacedOrder {
   id: string;
   orderNo: string;
   subtotal: number;
+  shippingCost: number;
   total: number;
   createdAt: string;
 }

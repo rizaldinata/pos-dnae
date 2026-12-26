@@ -10,6 +10,7 @@ import type { StoreSettings } from "@/modules/settings/domain/entities/store-set
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/shared/ui/card";
+import { LocationPicker } from "@/shared/ui/location-picker";
 import { ReceiptPreview } from "@/modules/sales/presentation/components/receipt-preview";
 import type { ReceiptDTO } from "@/modules/sales/presentation/actions/checkout.action";
 
@@ -57,6 +58,11 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettings }) {
   const [storeAddress, setStoreAddress] = useState(initial.storeAddress);
   const [storePhone, setStorePhone] = useState(initial.storePhone);
   const [storeLogoUrl, setStoreLogoUrl] = useState(initial.storeLogoUrl);
+  const [storeLatitude, setStoreLatitude] = useState(initial.storeLatitude);
+  const [storeLongitude, setStoreLongitude] = useState(initial.storeLongitude);
+  const [maxDeliveryDistanceKm, setMaxDeliveryDistanceKm] = useState(
+    String(initial.maxDeliveryDistanceKm)
+  );
   const [receiptFooter, setReceiptFooter] = useState(initial.receiptFooter);
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -67,6 +73,9 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettings }) {
     formData.set("storePhone", storePhone);
     formData.set("storeLogoUrl", storeLogoUrl);
     formData.set("receiptFooter", receiptFooter);
+    formData.set("storeLatitude", String(storeLatitude));
+    formData.set("storeLongitude", String(storeLongitude));
+    formData.set("maxDeliveryDistanceKm", maxDeliveryDistanceKm);
     startTransition(async () => {
       const result = await updateStoreSettingsAction(initialState, formData);
       setState(result);
@@ -137,6 +146,48 @@ export function StoreSettingsForm({ initial }: { initial: StoreSettings }) {
                 disabled={pending}
                 className={inputClass}
               />
+            </div>
+            <div className="flex flex-col gap-2">
+              <span className={labelClass}>Lokasi toko di peta</span>
+              <p className="text-xs text-muted-foreground">
+                Geser peta lalu ketuk titik lokasi toko. Titik ini dipakai untuk
+                menghitung jarak dan ongkir pengiriman.
+              </p>
+              <LocationPicker
+                value={{ lat: storeLatitude, lng: storeLongitude }}
+                onChange={(point) => {
+                  setStoreLatitude(point.lat);
+                  setStoreLongitude(point.lng);
+                }}
+                defaultCenter={{
+                  lat: storeLatitude,
+                  lng: storeLongitude,
+                }}
+                variant="default"
+              />
+              <p className="text-xs text-muted-foreground">
+                Koordinat: {storeLatitude.toFixed(6)},{" "}
+                {storeLongitude.toFixed(6)}
+              </p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <label htmlFor="max-delivery-distance" className={labelClass}>
+                Jarak maksimal pengiriman (km)
+              </label>
+              <Input
+                id="max-delivery-distance"
+                type="number"
+                min={1}
+                max={200}
+                step={0.5}
+                value={maxDeliveryDistanceKm}
+                onChange={(e) => setMaxDeliveryDistanceKm(e.target.value)}
+                disabled={pending}
+                className={inputClass}
+              />
+              <p className="text-xs text-muted-foreground">
+                Pesanan kirim dengan jarak melebihi batas ini akan ditolak.
+              </p>
             </div>
             <div className="flex flex-col gap-2">
               <span className={labelClass}>Logo</span>

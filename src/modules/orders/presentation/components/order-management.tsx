@@ -403,6 +403,28 @@ export function OrderManagement() {
                 {detail.fulfillment === "delivery" && detail.address ? (
                   <InfoRow label="Alamat" value={detail.address} />
                 ) : null}
+                {detail.fulfillment === "delivery" &&
+                detail.deliveryLat !== null &&
+                detail.deliveryLng !== null ? (
+                  <InfoRow
+                    label="Jarak"
+                    value={`${detail.distanceKm.toFixed(1)} km dari toko`}
+                  />
+                ) : null}
+                {detail.fulfillment === "delivery" &&
+                detail.deliveryLat !== null &&
+                detail.deliveryLng !== null ? (
+                  <div className="-mt-2 flex justify-end text-sm">
+                    <a
+                      href={`https://maps.google.com/?q=${detail.deliveryLat},${detail.deliveryLng}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      Buka titik di Google Maps
+                    </a>
+                  </div>
+                ) : null}
                 {detail.note ? (
                   <InfoRow label="Catatan" value={detail.note} />
                 ) : null}
@@ -453,11 +475,23 @@ export function OrderManagement() {
                   </Table>
                 </div>
 
-                <div className="flex justify-between border-t pt-3">
-                  <span className="text-muted-foreground">Total</span>
-                  <span className="font-semibold">
-                    {formatRupiah(detail.total)}
-                  </span>
+                <div className="flex flex-col gap-1 border-t pt-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Subtotal</span>
+                    <span>{formatRupiah(detail.subtotal)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Ongkir</span>
+                    <span>
+                      {detail.shippingCost > 0
+                        ? formatRupiah(detail.shippingCost)
+                        : "Gratis"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-base font-semibold">
+                    <span>Total</span>
+                    <span>{formatRupiah(detail.total)}</span>
+                  </div>
                 </div>
 
                 {/* Bukti bayar QRIS */}

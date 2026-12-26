@@ -34,6 +34,16 @@ export class ProductUnavailableError extends DomainError {
   }
 }
 
+export class DeliveryOutOfRangeError extends DomainError {
+  public readonly code = "DELIVERY_OUT_OF_RANGE";
+
+  constructor(maxDistanceKm: number) {
+    super(
+      `Lokasi berada di luar jangkauan pengiriman (maksimal ${maxDistanceKm} km dari toko)`
+    );
+  }
+}
+
 export class InvalidOrderTransitionError extends DomainError {
   public readonly code = "INVALID_ORDER_TRANSITION";
 
@@ -88,6 +98,14 @@ export function mapPlaceOrderFailure(code: string): DomainError {
       return new PlaceOrderError(
         "Alamat pengiriman wajib diisi (maksimal 300 karakter)"
       );
+    case "INVALID_DELIVERY_LOCATION":
+      return new PlaceOrderError(
+        "Titik lokasi pengiriman wajib dipilih untuk pesanan kirim"
+      );
+    case "INVALID_SHIPPING":
+      return new PlaceOrderError("Ongkir pesanan tidak valid");
+    case "DELIVERY_OUT_OF_RANGE":
+      return new PlaceOrderError("Lokasi berada di luar jangkauan pengiriman");
     case "INVALID_PAYMENT":
       return new PlaceOrderError("Metode pembayaran tidak valid");
     case "INVALID_ITEMS":
