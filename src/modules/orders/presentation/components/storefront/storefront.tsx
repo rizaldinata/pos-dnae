@@ -7,13 +7,8 @@ import {
   ShoppingBag,
   ShoppingCart,
   Search,
-  Store,
-  ShieldCheck,
   ArrowRight,
-  ArrowDown,
-  Phone,
   MapPin,
-  ChevronRight,
   Compass,
   Plus,
   Minus,
@@ -22,6 +17,11 @@ import {
   PackageSearch,
   Check,
   RotateCcw,
+  ClipboardList,
+  Truck,
+  CreditCard,
+  PackageCheck,
+  type LucideIcon,
 } from "lucide-react";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -60,6 +60,19 @@ interface StorefrontProps {
 
 const MAX_QTY = 99;
 
+// Nomor WhatsApp resmi toko yang dipakai di navbar dan footer.
+const STORE_WHATSAPP_NUMBER = "0895 4029 25954";
+
+// Filter, pencarian, dan urutan hanya ditampilkan jika total produk/varian
+// katalog sudah cukup banyak (minimal 10 item).
+const MIN_ITEMS_FOR_FILTERS = 10;
+
+// Lokasi toko untuk peta (Google Plus Code) dan alamat tampilan.
+const STORE_MAP_LOCATION =
+  "GC6M+RW Sooko, Mojokerto Regency, East Java, Indonesia";
+const STORE_ADDRESS =
+  "Perum Bumi Sooko Permai (BSP) Jln Nilam Blok V No 6, Sooko, Kabupaten Mojokerto";
+
 // Foto produk hero: satu tampil dalam slider, sisanya memudar masuk/keluar.
 const HERO_SLIDES = [
   { src: "/dna.svg", alt: "Foto produk dnaé gabin bar cokelat" },
@@ -74,6 +87,43 @@ const HERO_SLIDES = [
 const HERO_FADE_MS = 2000;
 // Setelah foto muncul penuh, foto mengambang pelan (animasi hero-float di
 // globals.css) tanpa zoom dan tanpa menggeser posisi tata letak.
+
+// Langkah "Cara Pesan" — ditampilkan sebagai waterfall: mengalir dari langkah
+// 1 di paling atas sampai langkah 5 di paling bawah.
+const ORDER_STEPS: ReadonlyArray<{
+  title: string;
+  description: string;
+  icon: LucideIcon;
+}> = [
+  {
+    title: "Pilih Produk & Varian",
+    description:
+      "Pilih produk, varian, dan jumlahnya, lalu masukkan ke keranjang.",
+    icon: ShoppingCart,
+  },
+  {
+    title: "Isi Data Pemesanan",
+    description:
+      "Isi nama, nomor WhatsApp, dan alamat pengiriman bila diperlukan.",
+    icon: ClipboardList,
+  },
+  {
+    title: "Pilih Metode Penerimaan",
+    description: "Pilih ambil langsung di toko atau kirim ke alamat via kurir.",
+    icon: Truck,
+  },
+  {
+    title: "Pilih Pembayaran",
+    description: "Bayar dengan QRIS atau tunai di tempat (COD).",
+    icon: CreditCard,
+  },
+  {
+    title: "Pesanan Diproses & Diterima",
+    description:
+      "Pesanan diproses toko; pantau statusnya di halaman Cek Pesanan.",
+    icon: PackageCheck,
+  },
+];
 
 function formatWhatsAppLink(
   phone: string,
@@ -131,6 +181,10 @@ export function Storefront({ products, settings }: StorefrontProps) {
   );
   const [slidePaused, setSlidePaused] = useState(false);
   const pointerStartX = useRef<number | null>(null);
+  // Apakah halaman sudah di-scroll. Scroll indicator disembunyikan setelah
+  // pengunjung mulai menggeser halaman ke bawah.
+  const [scrolled, setScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
 
   const goToSlide = useCallback(
     (index: number) => {
@@ -185,6 +239,45 @@ export function Storefront({ products, settings }: StorefrontProps) {
     return () => clearInterval(id);
   }, [slidePaused, activeSlide, goToSlide]);
 
+  // Sembunyikan scroll indicator saat halaman sudah di-scroll ke bawah, dan
+  // tandai item navbar yang sesuai dengan section yang sedang terlihat.
+  useEffect(() => {
+    const sectionIds = ["cara-belanja", "katalog", "kontak"];
+    const handleScroll = () => {
+      setScrolled(window.scrollY > 0);
+      const offset = 120;
+      let current: string | null = null;
+      for (const id of sectionIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= offset && rect.bottom > offset) {
+          current = id;
+          break;
+        }
+      }
+      setActiveSection(current);
+    };
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    window.addEventListener("resize", handleScroll);
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      window.removeEventListener("resize", handleScroll);
+    };
+  }, []);
+
+  // Setiap varian ditampilkan sebagai item katalog tersendiri.
+  const catalogItems = useMemo(
+    () =>
+      products.flatMap((product) =>
+        product.variants.map((variant) => ({ product, variant }))
+      ),
+    [products]
+  );
+  const totalCatalogItems = catalogItems.length;
+  const showFilters = totalCatalogItems >= MIN_ITEMS_FOR_FILTERS;
+
   const categories = useMemo(() => {
     const names = products
       .map((p) => p.categoryName)
@@ -192,26 +285,28 @@ export function Storefront({ products, settings }: StorefrontProps) {
     return [...new Set(names)];
   }, [products]);
 
-  // Hitung jumlah produk per kategori
+  // Hitung jumlah varian per kategori
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {};
-    for (const p of products) {
-      if (p.categoryName) {
-        counts[p.categoryName] = (counts[p.categoryName] ?? 0) + 1;
+    for (const { product } of catalogItems) {
+      if (product.categoryName) {
+        counts[product.categoryName] = (counts[product.categoryName] ?? 0) + 1;
       }
     }
     return counts;
-  }, [products]);
+  }, [catalogItems]);
 
-  const visibleProducts = useMemo(() => {
+  const visibleItems = useMemo(() => {
+    if (!showFilters) {
+      return catalogItems;
+    }
     const q = query.trim().toLowerCase();
-    const filtered = products.filter((product) => {
+    const filtered = catalogItems.filter(({ product, variant }) => {
       if (category && product.categoryName !== category) {
         return false;
       }
-      if (inStockOnly) {
-        const hasAvailable = product.variants.some((v) => v.isAvailable);
-        if (!hasAvailable) return false;
+      if (inStockOnly && !variant.isAvailable) {
+        return false;
       }
       if (!q) {
         return true;
@@ -220,32 +315,32 @@ export function Storefront({ products, settings }: StorefrontProps) {
         product.name.toLowerCase().includes(q) ||
         (product.description &&
           product.description.toLowerCase().includes(q)) ||
-        product.variants.some((v) => v.name.toLowerCase().includes(q))
+        variant.name.toLowerCase().includes(q)
       );
     });
 
     if (sortBy === "price-asc") {
-      return [...filtered].sort((a, b) => {
-        const minA = Math.min(...a.variants.map((v) => v.sellPrice));
-        const minB = Math.min(...b.variants.map((v) => v.sellPrice));
-        return minA - minB;
-      });
+      return [...filtered].sort(
+        (a, b) => a.variant.sellPrice - b.variant.sellPrice
+      );
     }
 
     if (sortBy === "price-desc") {
-      return [...filtered].sort((a, b) => {
-        const minA = Math.min(...a.variants.map((v) => v.sellPrice));
-        const minB = Math.min(...b.variants.map((v) => v.sellPrice));
-        return minB - minA;
-      });
+      return [...filtered].sort(
+        (a, b) => b.variant.sellPrice - a.variant.sellPrice
+      );
     }
 
     if (sortBy === "name-asc") {
-      return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+      return [...filtered].sort((a, b) =>
+        `${a.product.name} ${a.variant.name}`.localeCompare(
+          `${b.product.name} ${b.variant.name}`
+        )
+      );
     }
 
     return filtered;
-  }, [products, query, category, inStockOnly, sortBy]);
+  }, [catalogItems, query, category, inStockOnly, sortBy, showFilters]);
 
   const cartCount = cart.reduce((sum, line) => sum + line.qty, 0);
   const cartTotal = cart.reduce((sum, line) => sum + line.qty * line.price, 0);
@@ -284,23 +379,16 @@ export function Storefront({ products, settings }: StorefrontProps) {
     setCartOpen(true);
   }
 
-  function openProductDetail(product: StorefrontProduct) {
+  function openProductDetail(
+    product: StorefrontProduct,
+    preferredVariant?: StorefrontVariant
+  ) {
     const sellable = product.variants.filter((v) => v.isAvailable);
     setActiveProduct(product);
-    setSelectedVariant(sellable[0] ?? product.variants[0] ?? null);
+    setSelectedVariant(
+      preferredVariant ?? sellable[0] ?? product.variants[0] ?? null
+    );
     setModalQty(1);
-  }
-
-  function handleQuickAdd(e: React.MouseEvent, product: StorefrontProduct) {
-    e.stopPropagation();
-    const sellable = product.variants.filter((v) => v.isAvailable);
-    if (sellable.length === 0) return;
-
-    if (sellable.length === 1 && sellable[0]) {
-      addToCart(product, sellable[0], 1);
-    } else {
-      openProductDetail(product);
-    }
   }
 
   function setQty(variantId: string, qty: number) {
@@ -328,13 +416,8 @@ export function Storefront({ products, settings }: StorefrontProps) {
     );
   }
 
-  const waLink = formatWhatsAppLink(
-    settings.storePhone,
-    settings.storeName || "Toko"
-  );
-
   const waOrderLink = formatWhatsAppLink(
-    "0895 4029 25954",
+    STORE_WHATSAPP_NUMBER,
     settings.storeName || "Toko",
     `Halo ${settings.storeName || "Toko"}, saya ingin melakukan pemesanan produk dari katalog online.`
   );
@@ -357,7 +440,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
             />
             <div className="flex flex-col">
               <div className="flex items-center gap-1.5">
-                <span className="font-bold tracking-tight text-foreground sm:text-lg">
+                <span className="font-bold tracking-tight text-amber-200 sm:text-lg">
                   dnaé gabin bar
                 </span>
               </div>
@@ -368,25 +451,24 @@ export function Storefront({ products, settings }: StorefrontProps) {
           </Link>
 
           {/* Navigasi Desktop */}
-          <nav className="hidden items-center gap-6 md:flex">
-            <a
-              href="#cara-belanja"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Cara Belanja
-            </a>
-            <a
-              href="#katalog"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Katalog Produk
-            </a>
-            <a
-              href="#kontak"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Lokasi & Kontak
-            </a>
+          <nav className="hidden h-11 items-center gap-1 rounded-full border border-border/80 px-2 md:flex">
+            {[
+              { id: "cara-belanja", label: "Cara Belanja" },
+              { id: "katalog", label: "Varian Produk" },
+              { id: "kontak", label: "Lokasi Toko" },
+            ].map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className={`inline-flex h-9 items-center rounded-full px-3 text-sm transition-colors hover:text-amber-200 ${
+                  activeSection === item.id
+                    ? "font-bold text-amber-200"
+                    : "font-medium text-muted-foreground"
+                }`}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
           {/* Action Kanan: Cek Pesanan & Pesan melalui WhatsApp */}
@@ -419,42 +501,46 @@ export function Storefront({ products, settings }: StorefrontProps) {
         </div>
       </header>
 
-      {/* 2. Hero Section: teks rata kiri, foto produk di kanan layar */}
-      <section className="relative overflow-hidden py-14 sm:py-20 lg:flex lg:items-center lg:py-16">
+      {/* 2. Hero Section: teks rata kiri, foto produk di kanan layar. Pada laptop memenuhi satu layar penuh di bawah navbar (100vh - tinggi navbar). Konten rata tengah vertikal. */}
+      <section className="relative overflow-hidden py-14 sm:py-20 lg:flex lg:min-h-[calc(100vh-4rem)] lg:items-center lg:justify-center lg:py-0 text-left">
         {/* Ornamen Latar Belakang Halus */}
         <div className="pointer-events-none absolute -top-24 left-0 -z-10 h-96 w-[700px] -translate-x-1/3 rounded-full bg-primary/15 blur-3xl" />
         <div className="pointer-events-none absolute right-0 top-1/2 -z-10 h-72 w-72 rounded-full bg-amber-500/10 blur-2xl" />
 
         <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-12">
-            {/* Kolom kiri: headline, subtitle, CTA rata kiri */}
-            <div className="flex flex-col items-start text-left">
+            {/* Kolom kiri: headline, deskripsi, CTA rata kiri */}
+            <div className="flex flex-col items-start text-left max-w-lg">
+              {/* Eyebrow Text */}
+              <p className="text-base font-medium text-amber-200 mb-3">
+                Gabin Bar Ice Cream by dnaé
+              </p>
+
               {/* Headline Utama */}
-              <h1 className="text-3xl font-extrabold tracking-tight text-white sm:text-5xl lg:text-6xl">
-                Pilihan Produk Terbaik, <span>Langsung ke Tangan Anda.</span>
+              <h1 className="text-3xl font-extrabold tracking-tight text-amber-200 sm:text-5xl lg:text-6xl leading-[1.1]">
+                Gabin Renyah,
+                <br />
+                Ice Cream-nya
+                <br />
+                Bikin Nagih!
               </h1>
 
-              {/* Subtitle */}
-              <p className="mt-5 text-base leading-relaxed text-white sm:text-lg">
-                Pesan langsung dari katalog resmi{" "}
-                <strong className="text-white">
-                  {settings.storeName || "kami"}
-                </strong>
-                . Pilih ambil di toko (Pickup) atau diantar kurir ke alamat
-                Anda. Bayar aman di tempat (COD) atau QRIS instan!
+              {/* Deskripsi */}
+              <p className="mt-5 text-base leading-relaxed text-white sm:text-lg max-w-xl">
+                Perpaduan gabin renyah dan ice cream creamy dalam satu gigitan.
+                Yuk, temukan rasa favoritmu!
               </p>
 
               {/* CTA Buttons */}
-              <div className="mt-8 flex w-full flex-col justify-start gap-3 sm:w-auto sm:flex-row">
+              <div className="mt-8 flex w-full flex-col gap-3 justify-start items-start sm:flex-row sm:items-start">
                 <Button
                   asChild
                   size="lg"
-                  className="rounded-full border border-border/80 bg-transparent px-8 font-semibold text-white shadow-none transition-transform hover:bg-transparent hover:scale-105"
+                  className="rounded-full bg-white text-[#991A1E] px-8 font-semibold transition-all hover:bg-[#991A1E] hover:text-white"
                 >
                   <a href="#katalog" className="inline-flex items-center gap-2">
                     <ShoppingBag className="size-4" />
                     Mulai Belanja Sekarang
-                    <ArrowDown className="size-4" />
                   </a>
                 </Button>
                 {waOrderLink ? (
@@ -462,7 +548,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
                     asChild
                     variant="outline"
                     size="lg"
-                    className="rounded-full border-border/80 bg-transparent px-6 shadow-none transition-colors hover:bg-transparent"
+                    className="rounded-full border-white/30 bg-transparent text-white px-6 font-semibold shadow-none transition-all hover:bg-white hover:text-[#991A1E]"
                   >
                     <a
                       href={waOrderLink}
@@ -470,7 +556,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5"
                     >
-                      <MessageCircle className="size-4 text-white" />
+                      <MessageCircle className="size-4" />
                       <span>Pesan melalui WhatsApp</span>
                     </a>
                   </Button>
@@ -480,7 +566,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
 
             {/* Kolom kanan: slider foto produk (satu tampil, memudar masuk/keluar) */}
             <div
-              className="flex cursor-grab items-center justify-center touch-pan-y select-none active:cursor-grabbing lg:justify-end"
+              className="flex cursor-grab items-center justify-center touch-pan-y select-none active:cursor-grabbing lg:justify-center"
               onMouseEnter={() => setSlidePaused(true)}
               onMouseLeave={() => setSlidePaused(false)}
               onFocus={() => setSlidePaused(true)}
@@ -538,125 +624,139 @@ export function Storefront({ products, settings }: StorefrontProps) {
             </div>
           </div>
         </div>
+
+        <div
+          className={`absolute bottom-6 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 z-30 transition-opacity duration-500 ease-out ${scrolled || cartCount > 0 ? "opacity-0 pointer-events-none" : "opacity-100"}`}
+        >
+          <div
+            aria-hidden
+            className="flex flex-col items-center -space-y-2 text-amber-200 drop-shadow-md"
+          >
+            {[0, 1, 2].map((i) => (
+              <svg
+                key={i}
+                viewBox="0 0 24 12"
+                className="h-3 w-6"
+                fill="currentColor"
+              >
+                <path d="M0 0 L12 12 L24 0 Z" />
+              </svg>
+            ))}
+          </div>
+          <span className="text-sm font-medium text-amber-200 uppercase tracking-wider">
+            Scroll ke bawah
+          </span>
+        </div>
       </section>
 
-      {/* 3. Section "3 Langkah Mudah Belanja" — peta harta karun */}
+      {/* 3. Section "Cara Pesan" — peta harta karun: rute 1-5 mengalir ke bawah */}
       <section
         id="cara-belanja"
-        className="relative overflow-hidden py-14 sm:py-20"
+        className="relative scroll-mt-20 overflow-hidden py-14 sm:py-20"
       >
+        {/* Latar peta: titik-titik koordinat + kontur cahaya */}
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_1px_1px,rgba(255,255,255,0.16)_1px,transparent_0)] [background-size:22px_22px]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -left-24 top-1/3 size-72 rounded-full bg-amber-500/10 blur-3xl"
+        />
         <Compass
           aria-hidden
           className="pointer-events-none absolute -right-6 top-6 hidden size-32 rotate-12 text-amber-200/20 sm:block dark:text-amber-500/15"
         />
+        {/* Tanda X samar khas peta harta karun */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -bottom-12 right-2 select-none text-[9rem] font-black leading-none text-red-400/10 sm:text-[13rem]"
+        >
+          ✕
+        </span>
+
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="mx-auto max-w-2xl text-center mb-12">
-            <span className="text-xs font-semibold uppercase tracking-wider text-white">
-              Mudah & Tanpa Ribet
+          <div className="mx-auto max-w-2xl text-center mb-10">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-amber-200">
+              <ClipboardList className="size-3.5" aria-hidden />
+              Cara Memesan Produk
             </span>
-            <h2 className="mt-1 text-2xl font-bold tracking-tight sm:text-3xl">
-              Cara Belanja di {settings.storeName || "Toko Kami"}
+            <h2 className="mt-1 text-2xl font-bold tracking-tight text-amber-200 sm:text-3xl">
+              Cara Pesan Gabin Bar Ice Cream by dnaé
             </h2>
             <p className="mt-2 text-sm text-white">
-              Lima langkah mudah untuk memesan produk favorit Anda secara online
-              tanpa registrasi.
+              Ikuti lima langkah mudah berikut untuk memesan produk favorit Anda
+              — tanpa perlu registrasi.
             </p>
           </div>
 
-          <div className="relative mt-4 pt-8">
-            {/* Rute harta karun: jalur titik-titik berkelok antar langkah */}
-            <svg
-              aria-hidden
-              viewBox="0 0 1000 40"
-              preserveAspectRatio="none"
-              className="pointer-events-none absolute left-[10%] top-3 hidden h-10 w-[80%] text-amber-200/50 lg:block dark:text-amber-400/40"
-            >
-              <path
-                d="M0 20 C 200 0, 300 40, 500 20 C 700 0, 800 40, 1000 20"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeDasharray="0.1 16"
-              />
-            </svg>
+          <div className="relative mx-auto max-w-3xl">
+            <ol className="relative flex list-none flex-col gap-3">
+              {ORDER_STEPS.map((step, index) => {
+                const isLast = index === ORDER_STEPS.length - 1;
+                const Icon = step.icon;
+                return (
+                  <li
+                    key={step.title}
+                    className="relative flex items-center gap-3 sm:gap-4"
+                  >
+                    {/* Garis penghubung vertikal ke langkah sebelumnya/berikutnya */}
+                    {index > 0 ? (
+                      <span
+                        aria-hidden
+                        className="absolute left-[19px] top-0 h-1/2 border-l-2 border-dashed border-amber-200/40"
+                      />
+                    ) : null}
+                    {!isLast ? (
+                      <span
+                        aria-hidden
+                        className="absolute left-[19px] top-1/2 -bottom-3 border-l-2 border-dashed border-amber-200/40"
+                      />
+                    ) : null}
 
-            <ol className="relative grid list-none grid-cols-1 gap-12 md:grid-cols-3 md:gap-8 lg:grid-cols-5">
-              <li className="relative flex -rotate-2 flex-col items-center rounded-2xl border-2 border-dashed border-amber-500/30 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md">
-                <div
-                  aria-hidden
-                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-amber-700 text-xl font-extrabold text-white shadow-md dark:border-card"
-                >
-                  1
-                </div>
-                <h3 className="font-semibold text-lg">Pilih Produk & Varian</h3>
-                <p className="mt-2 text-sm text-white leading-relaxed">
-                  Pilih barang yang Anda inginkan dari katalog, tentukan varian
-                  serta jumlahnya, lalu masukkan ke keranjang belanja.
-                </p>
-              </li>
+                    {/* Nomor langkah */}
+                    <div
+                      aria-hidden
+                      className={`relative z-10 flex size-10 shrink-0 items-center justify-center rounded-full border-2 border-dashed bg-card text-sm font-black shadow-[0_2px_12px_rgba(0,0,0,0.3)] ${
+                        isLast
+                          ? "border-red-400/60 text-red-200"
+                          : "border-amber-200/60 text-amber-200"
+                      }`}
+                    >
+                      {index + 1}
+                    </div>
 
-              <li className="relative flex rotate-1 flex-col items-center rounded-2xl border-2 border-dashed border-amber-500/30 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md md:translate-y-3">
-                <div
-                  aria-hidden
-                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-amber-700 text-xl font-extrabold text-white shadow-md dark:border-card"
-                >
-                  2
-                </div>
-                <h3 className="font-semibold text-lg">Isi Data Pemesanan</h3>
-                <p className="mt-2 text-sm text-white leading-relaxed">
-                  Masukkan nama dan nomor WhatsApp Anda agar toko dapat
-                  menghubungi Anda terkait pesanan tersebut.
-                </p>
-              </li>
+                    {/* Kartu langkah dengan ikon */}
+                    <div
+                      className={`relative flex flex-1 items-center gap-3 rounded-2xl border border-dashed bg-card/70 p-3.5 backdrop-blur-sm shadow-xs transition-all duration-300 hover:shadow-md sm:p-4 ${
+                        isLast
+                          ? "border-red-400/50 hover:border-red-400/70"
+                          : "border-amber-300/40 hover:border-amber-300/60"
+                      }`}
+                    >
+                      <div
+                        aria-hidden
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${
+                          isLast
+                            ? "bg-red-500/15 text-red-200"
+                            : "bg-amber-500/15 text-amber-200"
+                        }`}
+                      >
+                        <Icon className="size-[18px]" />
+                      </div>
 
-              <li className="relative flex -rotate-1 flex-col items-center rounded-2xl border-2 border-dashed border-amber-500/30 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md">
-                <div
-                  aria-hidden
-                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-amber-700 text-xl font-extrabold text-white shadow-md dark:border-card"
-                >
-                  3
-                </div>
-                <h3 className="font-semibold text-lg">
-                  Pilih Metode Pembayaran
-                </h3>
-                <p className="mt-2 text-sm text-white leading-relaxed">
-                  Pilih pembayaran melalui QRIS atau pembayaran tunai di tempat
-                  (COD) sesuai dengan kebutuhan Anda.
-                </p>
-              </li>
-
-              <li className="relative flex rotate-1 flex-col items-center rounded-2xl border-2 border-dashed border-amber-800/30 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md dark:border-amber-500/30">
-                <div
-                  aria-hidden
-                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-amber-700 text-xl font-extrabold text-white shadow-md dark:border-card"
-                >
-                  4
-                </div>
-                <h3 className="font-semibold text-lg">
-                  Pilih Metode Penerimaan
-                </h3>
-                <p className="mt-2 text-sm text-white leading-relaxed">
-                  Pesanan dapat diantar ke alamat Anda atau diambil langsung di
-                  toko, sesuai dengan pilihan Anda.
-                </p>
-              </li>
-
-              <li className="relative flex -rotate-1 flex-col items-center rounded-2xl border-2 border-dashed border-red-500/40 bg-card p-6 pt-10 text-center text-white shadow-xs transition-transform duration-300 hover:rotate-0 hover:shadow-md">
-                <div
-                  aria-hidden
-                  className="absolute -top-7 flex size-14 items-center justify-center rounded-full border-2 border-amber-50 bg-red-700 text-xl font-extrabold text-white shadow-md ring-4 ring-red-700/20 dark:border-card"
-                >
-                  5
-                </div>
-                <h3 className="font-semibold text-lg">
-                  Pesanan Diterima dan Dinikmati
-                </h3>
-                <p className="mt-2 text-sm text-white leading-relaxed">
-                  Setelah pesanan diterima dengan baik, Anda dapat langsung
-                  menikmatinya. Terima kasih telah berbelanja di toko kami.
-                </p>
-              </li>
+                      <div className="flex min-h-[68px] min-w-0 flex-col justify-center">
+                        <h3 className="text-sm font-semibold text-white sm:text-base">
+                          {step.title}
+                        </h3>
+                        <p className="mt-1 text-[13px] leading-relaxed text-amber-100/80">
+                          {step.description}
+                        </p>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
             </ol>
           </div>
         </div>
@@ -666,176 +766,182 @@ export function Storefront({ products, settings }: StorefrontProps) {
       <section id="katalog" className="py-12 sm:py-16 scroll-mt-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           {/* Header Katalog */}
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-8">
+          <div className="flex flex-col items-center text-center gap-4 mb-8">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-primary mb-1">
+              <div className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-200 mb-1">
                 <ShoppingBag className="size-3.5" />
-                <span>Katalog Resmi</span>
+                <span>Varian Produk</span>
               </div>
-              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl text-foreground">
+              <h2 className="text-2xl font-bold tracking-tight sm:text-3xl text-amber-200">
                 Jelajahi Produk Kami
               </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Pilih produk yang Anda inginkan dan klik untuk melihat varian
-                atau langsung masukkan ke keranjang.
+              <p className="mt-1 text-sm text-white">
+                Pilih varian produk yang Anda inginkan dan langsung masukkan ke
+                keranjang.
               </p>
             </div>
 
             {/* Statistik Produk */}
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Badge variant="outline" className="px-2.5 py-1 text-xs">
-                {visibleProducts.length} Produk Ditampilkan
-              </Badge>
-              {products.length !== visibleProducts.length ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    setCategory(null);
-                    setInStockOnly(false);
-                    setSortBy("default");
-                  }}
-                  className="inline-flex items-center gap-1 text-primary hover:underline"
-                >
-                  <RotateCcw className="size-3" />
-                  Reset Filter
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          {/* Filter Bar: Pencarian + Kategori + Urutan */}
-          <div className="flex flex-col gap-4 mb-8 rounded-2xl border bg-card/60 p-4 sm:p-5 backdrop-blur-sm shadow-xs">
-            <div className="flex flex-col sm:flex-row gap-3">
-              {/* Input Cari */}
-              <div className="relative flex-1">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Cari produk atau varian..."
-                  aria-label="Cari produk"
-                  className="pl-10 pr-9 min-h-11 rounded-xl bg-background"
-                />
-                {query ? (
+            {showFilters ? (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <Badge variant="outline" className="px-2.5 py-1 text-xs">
+                  {visibleItems.length} Varian Ditampilkan
+                </Badge>
+                {totalCatalogItems !== visibleItems.length ? (
                   <button
                     type="button"
-                    onClick={() => setQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-                    aria-label="Bersihkan pencarian"
+                    onClick={() => {
+                      setQuery("");
+                      setCategory(null);
+                      setInStockOnly(false);
+                      setSortBy("default");
+                    }}
+                    className="inline-flex items-center gap-1 text-primary hover:underline"
                   >
-                    ✕
+                    <RotateCcw className="size-3" />
+                    Reset Filter
                   </button>
                 ) : null}
               </div>
-
-              {/* Sort Dropdown */}
-              <select
-                value={sortBy}
-                onChange={(e) =>
-                  setSortBy(
-                    e.target.value as
-                      "default" | "price-asc" | "price-desc" | "name-asc"
-                  )
-                }
-                className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label="Urutkan produk"
-              >
-                <option value="default">Urutan: Rekomendasi</option>
-                <option value="price-asc">Harga: Terendah ke Tertinggi</option>
-                <option value="price-desc">Harga: Tertinggi ke Terendah</option>
-                <option value="name-asc">Nama: A ke Z</option>
-              </select>
-
-              {/* Toggle Hanya Stok Tersedia */}
-              <button
-                type="button"
-                onClick={() => setInStockOnly((prev) => !prev)}
-                className={`h-11 px-4 rounded-xl border text-sm font-medium transition-colors flex items-center gap-2 whitespace-nowrap ${
-                  inStockOnly
-                    ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                    : "border-input bg-background text-muted-foreground hover:text-foreground"
-                }`}
-              >
-                <span
-                  className={`size-2 rounded-full ${inStockOnly ? "bg-emerald-500" : "bg-muted-foreground"}`}
-                />
-                Hanya Stok Tersedia
-              </button>
-            </div>
-
-            {/* Kategori Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setCategory(null)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium transition-all shrink-0 ${
-                  category === null
-                    ? "bg-primary text-primary-foreground shadow-xs"
-                    : "border border-border/80 bg-background text-muted-foreground hover:text-foreground hover:border-foreground/30"
-                }`}
-              >
-                <span>Semua</span>
-                <span
-                  className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                    category === null
-                      ? "bg-primary-foreground/20 text-primary-foreground"
-                      : "bg-muted text-muted-foreground"
-                  }`}
-                >
-                  {products.length}
-                </span>
-              </button>
-
-              {categories.map((name) => {
-                const isSelected = category === name;
-                const count = categoryCounts[name] ?? 0;
-                return (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => setCategory(name)}
-                    className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium transition-all shrink-0 ${
-                      isSelected
-                        ? "bg-primary text-primary-foreground shadow-xs"
-                        : "border border-border/80 bg-background text-muted-foreground hover:text-foreground hover:border-foreground/30"
-                    }`}
-                  >
-                    <span>{name}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.2 text-[10px] ${
-                        isSelected
-                          ? "bg-primary-foreground/20 text-primary-foreground"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+            ) : null}
           </div>
 
+          {/* Filter Bar: Pencarian + Kategori + Urutan */}
+          {showFilters ? (
+            <div className="flex flex-col gap-4 mb-8 rounded-2xl border bg-card/60 p-4 sm:p-5 backdrop-blur-sm shadow-xs">
+              <div className="flex flex-col sm:flex-row gap-3">
+                {/* Input Cari */}
+                <div className="relative flex-1">
+                  <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Cari produk atau varian..."
+                    aria-label="Cari produk"
+                    className="pl-10 pr-9 min-h-11 rounded-xl bg-background"
+                  />
+                  {query ? (
+                    <button
+                      type="button"
+                      onClick={() => setQuery("")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
+                      aria-label="Bersihkan pencarian"
+                    >
+                      ✕
+                    </button>
+                  ) : null}
+                </div>
+
+                {/* Sort Dropdown */}
+                <select
+                  value={sortBy}
+                  onChange={(e) =>
+                    setSortBy(
+                      e.target.value as
+                        "default" | "price-asc" | "price-desc" | "name-asc"
+                    )
+                  }
+                  className="h-11 rounded-xl border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  aria-label="Urutkan produk"
+                >
+                  <option value="default">Urutan: Rekomendasi</option>
+                  <option value="price-asc">
+                    Harga: Terendah ke Tertinggi
+                  </option>
+                  <option value="price-desc">
+                    Harga: Tertinggi ke Terendah
+                  </option>
+                  <option value="name-asc">Nama: A ke Z</option>
+                </select>
+
+                {/* Toggle Hanya Stok Tersedia */}
+                <button
+                  type="button"
+                  onClick={() => setInStockOnly((prev) => !prev)}
+                  className={`h-11 px-4 rounded-xl border text-sm font-medium transition-colors flex items-center gap-2 whitespace-nowrap ${
+                    inStockOnly
+                      ? "border-emerald-500 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                      : "border-input bg-background text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span
+                    className={`size-2 rounded-full ${inStockOnly ? "bg-emerald-500" : "bg-muted-foreground"}`}
+                  />
+                  Hanya Stok Tersedia
+                </button>
+              </div>
+
+              {/* Kategori Pills */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-1 no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setCategory(null)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium transition-all shrink-0 ${
+                    category === null
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "border border-border/80 bg-background text-muted-foreground hover:text-foreground hover:border-foreground/30"
+                  }`}
+                >
+                  <span>Semua</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                      category === null
+                        ? "bg-primary-foreground/20 text-primary-foreground"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {totalCatalogItems}
+                  </span>
+                </button>
+
+                {categories.map((name) => {
+                  const isSelected = category === name;
+                  const count = categoryCounts[name] ?? 0;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => setCategory(name)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs sm:text-sm font-medium transition-all shrink-0 ${
+                        isSelected
+                          ? "bg-primary text-primary-foreground shadow-xs"
+                          : "border border-border/80 bg-background text-muted-foreground hover:text-foreground hover:border-foreground/30"
+                      }`}
+                    >
+                      <span>{name}</span>
+                      <span
+                        className={`rounded-full px-1.5 py-0.2 text-[10px] ${
+                          isSelected
+                            ? "bg-primary-foreground/20 text-primary-foreground"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
           {/* Grid Produk */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
-            {visibleProducts.map((product) => {
-              const prices = product.variants.map((v) => v.sellPrice);
-              const cheapest = Math.min(...prices);
-              const highest = Math.max(...prices);
-              const soldOut = product.variants.every((v) => !v.isAvailable);
-              const availableVariants = product.variants.filter(
-                (v) => v.isAvailable
-              );
-              const hasMultipleVariants = product.variants.length > 1;
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
+            {visibleItems.map(({ product, variant }) => {
+              const soldOut = !variant.isAvailable;
 
               return (
                 <Card
-                  key={product.productId}
-                  className={`group relative flex flex-col overflow-hidden rounded-2xl border transition-all duration-300 hover:shadow-xl hover:border-primary/50 bg-card/70 backdrop-blur-sm ${
-                    soldOut ? "opacity-60" : "cursor-pointer"
+                  key={variant.id}
+                  className={`group relative flex flex-col overflow-hidden rounded-2xl border-0 bg-white shadow-sm transition-all duration-300 ease-out ${
+                    soldOut
+                      ? "pointer-events-none select-none opacity-60 grayscale"
+                      : "cursor-pointer hover:-translate-y-1 hover:shadow-2xl hover:shadow-amber-300/60"
                   }`}
-                  onClick={() => !soldOut && openProductDetail(product)}
+                  aria-disabled={soldOut}
+                  onClick={() =>
+                    !soldOut && openProductDetail(product, variant)
+                  }
                 >
                   {/* Foto Produk */}
                   <div className="relative aspect-square w-full overflow-hidden bg-muted/60">
@@ -843,8 +949,8 @@ export function Storefront({ products, settings }: StorefrontProps) {
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={product.imageUrl}
-                        alt={product.name}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        alt={`${product.name} ${variant.name}`}
+                        className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                         loading="lazy"
                       />
                     ) : (
@@ -868,58 +974,38 @@ export function Storefront({ products, settings }: StorefrontProps) {
                       </div>
                     ) : null}
 
-                    {/* Status Ketersediaan */}
-                    <div className="absolute right-3 top-3">
-                      {soldOut ? (
+                    {/* Status Ketersediaan: hanya tampilkan label saat habis */}
+                    {soldOut ? (
+                      <div className="absolute right-3 top-3">
                         <span className="inline-flex items-center rounded-full bg-rose-500/90 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
                           Habis
                         </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-0.5 text-[11px] font-semibold text-white shadow-xs">
-                          <span className="size-1.5 rounded-full bg-white animate-pulse" />
-                          Tersedia
-                        </span>
-                      )}
-                    </div>
+                      </div>
+                    ) : null}
                   </div>
 
                   {/* Konten Card */}
-                  <CardContent className="flex flex-1 flex-col p-4">
+                  <CardContent className="flex flex-1 flex-col bg-amber-200 p-4">
                     <div className="flex-1">
-                      <h3 className="font-semibold text-foreground group-hover:text-primary transition-colors line-clamp-2 text-base leading-snug">
-                        {product.name}
+                      <h3 className="font-semibold text-[#991A1E] group-hover:text-[#c2262b] transition-colors line-clamp-2 break-words text-base leading-snug">
+                        {product.name} {variant.name}
                       </h3>
 
                       {product.description ? (
-                        <p className="mt-1 text-xs text-muted-foreground line-clamp-2">
+                        <p className="mt-1 text-xs text-[#991A1E]/70 line-clamp-2">
                           {product.description}
                         </p>
                       ) : null}
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-                      <span>
-                        {hasMultipleVariants
-                          ? `${product.variants.length} pilihan varian`
-                          : "1 varian"}
-                      </span>
-                      {hasMultipleVariants && availableVariants.length > 0 ? (
-                        <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                          {availableVariants.length} siap dipesan
-                        </span>
-                      ) : null}
-                    </div>
-
                     {/* Harga & Tombol Aksi */}
-                    <div className="mt-3 flex items-end justify-between border-t pt-3">
+                    <div className="mt-3 flex items-end justify-between">
                       <div>
-                        <span className="text-[11px] text-muted-foreground block">
-                          {hasMultipleVariants && cheapest !== highest
-                            ? "Mulai dari"
-                            : "Harga"}
+                        <span className="text-[11px] text-[#991A1E]/70 block">
+                          Harga
                         </span>
-                        <span className="text-base font-bold text-foreground">
-                          {formatRupiah(cheapest)}
+                        <span className="text-base font-bold text-[#991A1E]">
+                          {formatRupiah(variant.sellPrice)}
                         </span>
                       </div>
 
@@ -932,22 +1018,15 @@ export function Storefront({ products, settings }: StorefrontProps) {
                         >
                           Habis
                         </Button>
-                      ) : hasMultipleVariants ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={(e) => handleQuickAdd(e, product)}
-                          className="h-9 px-3 rounded-xl text-xs gap-1 group-hover:border-primary group-hover:bg-primary/5 transition-all"
-                        >
-                          <span>Pilih</span>
-                          <ChevronRight className="size-3.5" />
-                        </Button>
                       ) : (
                         <Button
                           size="sm"
-                          variant="default"
-                          onClick={(e) => handleQuickAdd(e, product)}
-                          className="h-9 px-3.5 rounded-xl text-xs gap-1 font-semibold shadow-xs"
+                          variant="outline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            addToCart(product, variant, 1);
+                          }}
+                          className="h-9 px-3.5 rounded-full border-[#991A1E]/40 bg-transparent text-xs gap-1 font-semibold text-[#991A1E] shadow-none transition-colors hover:border-[#991A1E] hover:bg-[#991A1E] hover:text-amber-200"
                         >
                           <Plus className="size-3.5" />
                           <span>Pesan</span>
@@ -961,7 +1040,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
           </div>
 
           {/* Empty State */}
-          {visibleProducts.length === 0 ? (
+          {visibleItems.length === 0 ? (
             <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-2xl border border-dashed py-16 text-center">
               <div className="flex size-14 items-center justify-center rounded-full bg-muted text-muted-foreground mb-3">
                 <Search className="size-6" />
@@ -990,103 +1069,31 @@ export function Storefront({ products, settings }: StorefrontProps) {
         </div>
       </section>
 
-      {/* 5. Section Info Toko & Kontak */}
-      <section id="kontak" className="py-14 sm:py-20">
+      {/* 5. Section Lokasi Toko — peta lokasi saja */}
+      <section id="kontak" className="scroll-mt-20 py-14 sm:py-20">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="rounded-3xl border bg-gradient-to-br from-card/80 to-card/40 p-8 sm:p-12 shadow-sm">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-center">
-              <div>
-                <div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3.5 py-1 text-xs font-medium text-primary mb-3">
-                  <Store className="size-3.5" />
-                  <span>Tentang Toko Kami</span>
-                </div>
-                <h2 className="text-2xl font-bold tracking-tight sm:text-3xl text-foreground">
-                  {settings.storeName || "Toko DNAE"}
-                </h2>
-                <p className="mt-3 text-muted-foreground leading-relaxed">
-                  Kami berdedikasi menyediakan produk berkualitas tinggi dengan
-                  pelayanan yang ramah, cepat, dan terpercaya. Pesan kebutuhan
-                  Anda hari ini dan rasakan kemudahannya.
-                </p>
-
-                <div className="mt-6 flex flex-col gap-3 text-sm">
-                  <div className="flex items-start gap-3 text-foreground">
-                    <MapPin className="size-5 shrink-0 text-primary mt-0.5" />
-                    <span>
-                      {settings.storeAddress || "Alamat toko fisik tersedia"}
-                    </span>
-                  </div>
-
-                  {settings.storePhone ? (
-                    <div className="flex items-center gap-3 text-foreground">
-                      <Phone className="size-5 shrink-0 text-primary" />
-                      <span>{settings.storePhone}</span>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="mt-8 flex flex-wrap gap-3">
-                  {waLink ? (
-                    <Button
-                      asChild
-                      className="rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-md"
-                    >
-                      <a href={waLink} target="_blank" rel="noreferrer">
-                        <MessageCircle className="size-4" />
-                        Chat via WhatsApp
-                      </a>
-                    </Button>
-                  ) : null}
-                  <Button
-                    asChild
-                    variant="outline"
-                    className="rounded-full hover:bg-muted"
-                  >
-                    <Link href="/cek-pesanan">
-                      <PackageSearch className="size-4" />
-                      Cek Pesanan Saya
-                    </Link>
-                  </Button>
-                </div>
-              </div>
-
-              {/* Box Info Tambahan */}
-              <div className="rounded-2xl border bg-background/80 p-6 sm:p-8 backdrop-blur-sm shadow-xs flex flex-col gap-4">
-                <h3 className="font-semibold text-lg text-foreground flex items-center gap-2">
-                  <ShieldCheck className="size-5 text-emerald-500" />
-                  Jaminan Belanja Aman & Nyaman
-                </h3>
-                <ul className="space-y-3 text-sm text-muted-foreground">
-                  <li className="flex items-start gap-2.5">
-                    <Check className="size-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>
-                      <strong className="text-foreground">
-                        Tanpa biaya tersembunyi
-                      </strong>{" "}
-                      — Harga yang tertera adalah harga resmi sesuai toko.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check className="size-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>
-                      <strong className="text-foreground">
-                        Pilihan pembayaran fleksibel
-                      </strong>{" "}
-                      — Bayar tunai (COD) saat barang sampai atau QRIS cepat.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Check className="size-4 text-emerald-500 shrink-0 mt-0.5" />
-                    <span>
-                      <strong className="text-foreground">
-                        Notifikasi & lacak langsung
-                      </strong>{" "}
-                      — Simpan nomor pesanan dan pantau proses pengerjaan.
-                    </span>
-                  </li>
-                </ul>
-              </div>
+          <div className="mx-auto max-w-2xl text-center mb-8">
+            <div className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber-200 mb-1">
+              <MapPin className="size-3.5" />
+              <span>Lokasi Toko</span>
             </div>
+            <h2 className="text-2xl font-bold tracking-tight sm:text-3xl text-amber-200">
+              Kunjungi Toko Kami
+            </h2>
+            <p className="mt-2 text-sm text-white">{STORE_ADDRESS}</p>
+          </div>
+
+          <div className="overflow-hidden rounded-3xl border bg-card/60 shadow-sm">
+            <iframe
+              title={`Lokasi ${settings.storeName || "toko"}`}
+              src={`https://www.google.com/maps?q=${encodeURIComponent(
+                STORE_MAP_LOCATION
+              )}&output=embed`}
+              className="h-[380px] w-full sm:h-[460px]"
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+              allowFullScreen
+            />
           </div>
         </div>
       </section>
@@ -1094,9 +1101,9 @@ export function Storefront({ products, settings }: StorefrontProps) {
       {/* 7. Bar Keranjang Melayang (Sticky Bottom Bar) */}
       {cartCount > 0 ? (
         <div className="fixed bottom-5 inset-x-4 z-40 mx-auto max-w-xl animate-in fade-in slide-in-from-bottom-4 duration-300">
-          <div className="flex items-center justify-between rounded-2xl border border-primary/30 bg-background/95 p-3.5 shadow-2xl backdrop-blur-md">
+          <div className="flex items-center justify-between rounded-2xl border border-white/20 bg-background/95 p-3.5 shadow-2xl backdrop-blur-md">
             <div className="flex items-center gap-3 pl-1">
-              <div className="relative flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+              <div className="relative flex size-10 items-center justify-center rounded-xl bg-amber-200 text-[#991A1E] shadow-sm">
                 <ShoppingBag className="size-5" />
                 <span className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white shadow-xs">
                   {cartCount}
@@ -1106,7 +1113,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
                 <span className="text-xs text-muted-foreground">
                   Total Keranjang ({cartCount} item)
                 </span>
-                <span className="text-base font-bold text-foreground">
+                <span className="text-base font-bold text-amber-200">
                   {formatRupiah(cartTotal)}
                 </span>
               </div>
@@ -1115,7 +1122,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
             <Button
               size="sm"
               onClick={() => setCartOpen(true)}
-              className="h-10 rounded-xl px-5 font-semibold shadow-md gap-2"
+              className="h-10 rounded-xl bg-amber-200 px-5 font-semibold text-[#991A1E] shadow-md gap-2 hover:bg-amber-100"
             >
               <span>Lihat Keranjang</span>
               <ArrowRight className="size-4" />
@@ -1290,15 +1297,15 @@ export function Storefront({ products, settings }: StorefrontProps) {
       <Dialog open={cartOpen} onOpenChange={setCartOpen}>
         <DialogContent className="max-w-md p-6 rounded-2xl">
           <DialogHeader className="pb-3 border-b">
-            <DialogTitle className="flex items-center gap-2 text-lg font-bold">
-              <ShoppingCart className="size-5 text-primary" />
+            <DialogTitle className="flex items-center gap-2 text-lg font-bold text-amber-200">
+              <ShoppingCart className="size-5 text-amber-200" />
               <span>Keranjang Belanja ({cartCount})</span>
             </DialogTitle>
           </DialogHeader>
 
           {cart.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <div className="flex size-16 items-center justify-center rounded-full bg-muted text-muted-foreground/60 mb-3">
+              <div className="flex size-16 items-center justify-center rounded-full bg-muted text-amber-200/70 mb-3">
                 <ShoppingBag className="size-8" />
               </div>
               <p className="font-semibold text-foreground">Keranjang kosong</p>
@@ -1322,7 +1329,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
                 {cart.map((line) => (
                   <div
                     key={line.variantId}
-                    className="flex items-center justify-between gap-3 p-3 rounded-xl border bg-card/50"
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl border border-white/15 bg-card/50"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold text-foreground">
@@ -1331,7 +1338,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
                       <p className="text-xs text-muted-foreground">
                         {line.variantName} · {formatRupiah(line.price)}
                       </p>
-                      <p className="text-xs font-bold text-primary mt-0.5">
+                      <p className="text-xs font-bold text-amber-200 mt-0.5">
                         {formatRupiah(line.price * line.qty)}
                       </p>
                     </div>
@@ -1380,7 +1387,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
                 </div>
                 <div className="flex items-center justify-between text-base font-bold">
                   <span>Subtotal Belanja</span>
-                  <span className="text-primary">
+                  <span className="text-amber-200">
                     {formatRupiah(cartTotal)}
                   </span>
                 </div>
@@ -1392,7 +1399,7 @@ export function Storefront({ products, settings }: StorefrontProps) {
 
               {/* Tombol Lanjut Checkout */}
               <Button
-                className="min-h-12 w-full rounded-xl font-semibold shadow-md gap-2"
+                className="min-h-12 w-full rounded-xl bg-amber-200 font-semibold text-[#991A1E] shadow-md gap-2 hover:bg-amber-100"
                 onClick={() => {
                   setCartOpen(false);
                   setCheckoutOpen(true);
@@ -1416,53 +1423,56 @@ export function Storefront({ products, settings }: StorefrontProps) {
       />
 
       {/* 11. Footer Halaman Publik */}
-      <footer className="mt-auto bg-card/40 py-10 text-sm">
+      <footer className="mt-auto border-t bg-transparent py-10 text-sm">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
             {/* Kolom 1: Profil Toko */}
             <div className="md:col-span-2">
               <div className="flex items-center gap-2">
-                {settings.storeLogoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={settings.storeLogoUrl}
-                    alt={settings.storeName}
-                    className="size-8 rounded-lg object-cover"
-                  />
-                ) : (
-                  <Store className="size-5 text-primary" />
-                )}
-                <span className="font-bold text-base text-foreground">
-                  {settings.storeName || "DNAE"}
-                </span>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/logo-dnae.png"
+                  alt="dnaé gabin bar"
+                  className="size-8 object-contain drop-shadow-[0_0_4px_rgba(250,204,21,0.6)]"
+                />
+                <div className="flex flex-col">
+                  <span className="font-bold text-base text-amber-200">
+                    dnaé gabin bar
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    by DNA Company
+                  </span>
+                </div>
               </div>
               <p className="mt-2 text-xs text-muted-foreground max-w-sm leading-relaxed">
-                Platform belanja langsung dari toko fisik terpercaya. Pesan
-                kebutuhan harian Anda lebih praktis, cepat, dan terjamin tanpa
-                antre.
+                Perpaduan gabin renyah dan ice cream creamy dalam satu gigitan.
+                Yuk, temukan rasa favoritmu!
               </p>
               <div className="mt-4 flex flex-col gap-1 text-xs text-muted-foreground">
-                <span>{settings.storeAddress}</span>
-                {settings.storePhone ? (
-                  <span>{settings.storePhone}</span>
-                ) : null}
+                <span>{STORE_ADDRESS}</span>
+                <span>{STORE_WHATSAPP_NUMBER}</span>
               </div>
             </div>
 
             {/* Kolom 2: Tautan Pintas */}
             <div>
-              <h4 className="font-semibold text-foreground text-xs uppercase tracking-wider mb-3">
+              <h4 className="font-semibold text-amber-200 text-xs uppercase tracking-wider mb-3">
                 Navigasi Cepat
               </h4>
               <ul className="space-y-2 text-xs text-muted-foreground">
                 <li>
                   <a href="#cara-belanja" className="hover:text-foreground">
-                    Cara Pemesanan
+                    Cara Belanja
                   </a>
                 </li>
                 <li>
                   <a href="#katalog" className="hover:text-foreground">
-                    Katalog Produk
+                    Varian Produk
+                  </a>
+                </li>
+                <li>
+                  <a href="#kontak" className="hover:text-foreground">
+                    Lokasi Toko
                   </a>
                 </li>
                 <li>
@@ -1475,15 +1485,15 @@ export function Storefront({ products, settings }: StorefrontProps) {
 
             {/* Kolom 3: Layanan & Keamanan */}
             <div>
-              <h4 className="font-semibold text-foreground text-xs uppercase tracking-wider mb-3">
+              <h4 className="font-semibold text-amber-200 text-xs uppercase tracking-wider mb-3">
                 Layanan Pelanggan
               </h4>
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Punya pertanyaan mengenai stok atau pesanan?
               </p>
-              {waLink ? (
+              {waOrderLink ? (
                 <a
-                  href={waLink}
+                  href={waOrderLink}
                   target="_blank"
                   rel="noreferrer"
                   className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
@@ -1492,19 +1502,12 @@ export function Storefront({ products, settings }: StorefrontProps) {
                   Chat WhatsApp Kami
                 </a>
               ) : null}
-              <div className="mt-4 flex items-center gap-1 text-[11px] text-muted-foreground">
-                <ShieldCheck className="size-4 text-emerald-500" />
-                <span>Transaksi Langsung & Terverifikasi</span>
-              </div>
-            </div>
-          </div>
 
-          <div className="mt-8 border-t pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
-            <p>
-              © {new Date().getFullYear()} {settings.storeName || "DNAE"}. Semua
-              hak dilindungi.
-            </p>
-            <p>Belanja Online Cepat Tanpa Akun</p>
+              <p className="mt-6 text-xs text-muted-foreground">
+                © {new Date().getFullYear()} dnaé gabin bar. All rights
+                reserved.
+              </p>
+            </div>
           </div>
         </div>
       </footer>

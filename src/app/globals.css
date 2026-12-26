@@ -88,15 +88,15 @@ body:has(.theme-public),
   --input: rgb(255 255 255 / 0.25);
   --ring: #ffffff;
   /* Latar publik: satu gradient menerus. Warna utama (marun) di bagian atas
-     (hero) lalu menggelap ke bawah hingga nyaris hitam, berlaku untuk semua
-     section storefront; footer punya latar sendiri. */
+     (hero) lalu menggelap perlahan ke bawah tanpa menjadi terlalu gelap,
+     berlaku untuk semua section storefront; footer punya latar sendiri. */
   background-image: linear-gradient(
     to bottom,
     #991a1e 0%,
-    #87171b 32%,
-    #5f1114 62%,
-    #30090c 85%,
-    #140304 100%
+    #94191d 30%,
+    #821519 60%,
+    #6c1115 85%,
+    #5a0e12 100%
   );
 }
 
